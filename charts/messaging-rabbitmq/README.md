@@ -52,6 +52,8 @@ For upgrading the installation, update your configuration and run:
 helm upgrade --namespace ilm -f values.yaml ilm-messaging-rabbitmq oci://hub.omnitrustregistry.com/ilm-helm/messaging-rabbitmq
 ```
 
+Since ILM 2.21.0, the chart declares ILM's queues as quorum queues and the volume defaults to 1Gi. Before upgrading a broker from an earlier version, run [`scripts/update_messaging_from_2.20.0_to_2.21.0.py`](scripts/update_messaging_from_2.20.0_to_2.21.0.py) in the namespace of the ILM release that uses the broker, as described in [Quorum queues](../ilm/docs/upgrading.md#quorum-queues).
+
 ### Uninstall
 
 You can use the `helm uninstall` command to uninstall the application:
@@ -153,7 +155,7 @@ The following values may be configured:
 | persistence.selector             | `{}`                                                    | Selector for dynamic provisioning of RabbitMQ persistence |
 | persistence.accessModes          | `["ReadWriteOnce"]`                                     | Access mode for RabbitMQ persistence                      |
 | persistence.existingClaim        | `""`                                                    | Existing claim name for RabbitMQ persistence              |
-| persistence.size                 | `100Mi`                                                 | Size for RabbitMQ persistence                             |
+| persistence.size                 | `1Gi`                                                   | Size for RabbitMQ persistence                             |
 | persistence.annotations          | `{}`                                                    | Annotations for RabbitMQ persistence                      |
 | messaging.remoteAccess           | `false`                                                 | Enable remote access to messaging service                 |
 | messaging.username               | `"admin"`                                               | Username to access the messaging                          |

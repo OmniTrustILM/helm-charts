@@ -93,8 +93,7 @@ service:
       port: 25672
 
 clustering:
-  # ip or hostname
-  addressType: hostname
+  # cluster domain of Kubernetes, for the DNS name of the headless service
   domain: cluster.local
 
 image:
@@ -245,7 +244,7 @@ persistence:
   accessModes:
     - ReadWriteOnce
   existingClaim: ""
-  size: 100Mi
+  size: 1Gi
   annotations: {}
 
 messaging:

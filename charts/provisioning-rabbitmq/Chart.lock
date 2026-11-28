@@ -4,6 +4,6 @@ dependencies:
   version: 1.4.2-1
 - name: messaging-rabbitmq
   repository: file://../messaging-rabbitmq
-  version: 4.2.0-5
-digest: sha256:7d702f47a38f08ef23c73588d28f2bb73740c4bac67932078af4e918b7f06a80
-generated: "2026-10-18T07:32:30.2881858+02:00"
+  version: 4.2.0-6-develop
+digest: sha256:ab111e732e716c3bac4d9bf200605ea6edf3eb9a47bd00c77ea1c927dea626aa
+generated: "2026-11-28T09:23:48.012674+01:00"

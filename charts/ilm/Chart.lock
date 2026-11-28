@@ -70,15 +70,15 @@ dependencies:
   version: 1.4.1-2
 - name: messaging-rabbitmq
   repository: file://../messaging-rabbitmq
-  version: 4.2.0-5
+  version: 4.2.0-6-develop
 - name: scheduler-service
   repository: file://../scheduler-service
-  version: 1.2.0
+  version: 1.2.0-1-develop
 - name: provisioning-rabbitmq
   repository: file://../provisioning-rabbitmq
-  version: 1.0.0-3
+  version: 1.0.0-4-develop
 - name: pg-bouncer
   repository: file://../pg-bouncer
   version: 1.24.1-p1-3
-digest: sha256:4fcc62b16d5cf972aebe5eeae7c52ab6a8995ef27e6aba484e9b76029ece9d10
-generated: "2026-10-29T19:45:08.893313+01:00"
+digest: sha256:022f40e961b6fc684d1cba0b886486c7ece29150faa82ada94086ac0e0637a08
+generated: "2026-11-28T09:23:49.374329+01:00"

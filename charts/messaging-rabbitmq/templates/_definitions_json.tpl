@@ -56,7 +56,10 @@ Example:
   ],
   "vhosts": [
     {
-      "name": "{{ $virtualHost }}"
+      "name": "{{ $virtualHost }}",
+      "metadata": {
+        "default_queue_type": "quorum"
+      }
     }
   ],
   "permissions": [
@@ -122,63 +125,90 @@ Example:
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "core.notifications",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "core.scheduler",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "core.actions",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "core.validation",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "core.events",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "provider.status-poll",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "provider.discovery-work",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "core",
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     },
     {
       "name": "time-quality.config",
@@ -187,7 +217,9 @@ Example:
       "auto_delete": false,
       "arguments": {
         "x-max-length": 1,
-        "x-overflow": "drop-head"
+        "x-overflow": "drop-head",
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
       }
     },
     {
@@ -197,7 +229,9 @@ Example:
       "auto_delete": false,
       "arguments": {
         "x-max-length": 1,
-        "x-overflow": "drop-head"
+        "x-overflow": "drop-head",
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
       }
     },
     {
@@ -205,7 +239,10 @@ Example:
       "vhost": "{{ $virtualHost }}",
       "durable": true,
       "auto_delete": false,
-      "arguments": {}
+      "arguments": {
+        "x-delivery-limit": -1,
+        "x-queue-type": "quorum"
+      }
     }
   ],
   "bindings": [

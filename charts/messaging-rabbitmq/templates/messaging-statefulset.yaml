@@ -22,6 +22,8 @@ spec:
       {{- include "messaging-rabbitmq.selectorLabels" . | nindent 6 }}
   # headless service that gives network identity to the RMQ nodes, and enables them to cluster
   serviceName: messaging-service-headless
+  # A node that restarts waits for its peers, so all of them have to be able to start at once.
+  podManagementPolicy: Parallel
   template:
     metadata:
       labels:
@@ -45,6 +47,11 @@ spec:
       securityContext: {{- .Values.podSecurityContext | toYaml | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ template "messaging-rabbitmq.serviceAccountName" . }}
+      # Nodes use short names (rabbit@<pod>), which keep their data across a change of the cluster domain; the search
+      # domain of the headless service makes those names resolvable from the other nodes.
+      dnsConfig:
+        searches:
+          - messaging-service-headless.{{ .Release.Namespace }}.svc.{{ .Values.clustering.domain }}
       {{- if $additionalInitContainers }}
       initContainers:
         {{- $additionalInitContainers | nindent 8 }}
@@ -91,17 +98,8 @@ spec:
                   fieldPath: metadata.namespace
             - name: K8S_SERVICE_NAME
               value: "messaging-service-headless"
-            - name: K8S_ADDRESS_TYPE
-              value: {{ .Values.clustering.addressType }}
-            {{- if (eq "hostname" .Values.clustering.addressType) }}
-            - name: RABBITMQ_NODE_NAME
-              value: "rabbit@$(MY_POD_NAME).$(K8S_SERVICE_NAME).$(MY_POD_NAMESPACE).svc.{{ .Values.clustering.domain }}"
-            - name: K8S_HOSTNAME_SUFFIX
-              value: ".$(K8S_SERVICE_NAME).$(MY_POD_NAMESPACE).svc.{{ .Values.clustering.domain }}"
-            {{- else }}
-            - name: RABBITMQ_NODE_NAME
+            - name: RABBITMQ_NODENAME
               value: "rabbit@$(MY_POD_NAME)"
-            {{- end }}
             - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
               value: "-rabbitmq_management load_definitions '/tmp/definitions.json'"
             {{- if $additionalEnv }}

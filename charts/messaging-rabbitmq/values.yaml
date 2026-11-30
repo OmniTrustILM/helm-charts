@@ -80,7 +80,8 @@ autoscaling:
 # Number of broker nodes: 1, 3 or 5. Unlike the other components, the broker does not follow global.replicaCount.
 replicaCount: 1
 
-# Seconds a stopping broker node waits for the other nodes to keep a majority of every quorum queue, then stops anyway.
+# Grace period of a stopping broker node: it waits, for all but the last 60 seconds, for the other nodes to keep a
+# majority of every quorum queue, then shuts down.
 terminationGracePeriodSeconds: 600
 
 service:

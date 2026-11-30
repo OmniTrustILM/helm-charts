@@ -195,11 +195,12 @@ spec:
               {{- $additionalVolumeMounts | nindent 12 }}
             {{- end }}
           lifecycle:
-            # A stopping node waits until every quorum queue keeps its majority without it.
+            # A stopping node waits until every quorum queue keeps its majority without it, and keeps a minute of
+            # the grace period to shut down cleanly.
             preStop:
               exec:
                 command: [ "rabbitmq-upgrade", "await_online_quorum_plus_one", "-t",
-                           "{{ .Values.terminationGracePeriodSeconds }}" ]
+                           "{{ max 0 (sub (int .Values.terminationGracePeriodSeconds) 60) }}" ]
           {{- if .Values.messaging.enableFlags }}
             postStart:
               exec:

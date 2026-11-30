@@ -96,7 +96,7 @@ class QuorumQueuesTest(unittest.TestCase):
         container = pod['containers'][0]
         self.assertEqual(container['readinessProbe']['tcpSocket'], {'port': 'amqp'})
         self.assertEqual(container['lifecycle']['preStop']['exec']['command'],
-                         ['rabbitmq-upgrade', 'await_online_quorum_plus_one', '-t', '600'])
+                         ['rabbitmq-upgrade', 'await_online_quorum_plus_one', '-t', '540'])
         self.assertEqual(pod['terminationGracePeriodSeconds'], 600)
 
 

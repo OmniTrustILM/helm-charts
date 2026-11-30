@@ -79,6 +79,7 @@ class FakeCluster:
         self.interrupt_after_delete = None
         self.statefulset_readable = True
         self.queue_declared_on_core_start = None
+        self.core_needs_provisioning = False
 
     def sleep(self, seconds):
         self.now += seconds
@@ -178,6 +179,9 @@ class FakeCluster:
         return self.result(0, json.dumps({'running_nodes': [seed, f'rabbit@{pod}']}))
 
     def core_running(self):
+        if self.core_needs_provisioning and not self.workloads.get(('deployment', 'provisioning-rabbitmq-deployment')):
+            # Core's init container waits for provisioning to declare its per-pod queue.
+            return False
         return any(count for (_, name), count in self.workloads.items() if name in ('core', 'core-deployment'))
 
     def rabbitmqctl(self, argv, stdin):
@@ -497,6 +501,7 @@ class ConvertQuorumTest(unittest.TestCase):
         for key in cluster.workloads:
             cluster.workloads[key] = 0
         cluster.queue_declared_on_core_start = 'core-deployment-5d8f9c7b6-x2k4p'
+        cluster.core_needs_provisioning = True
         code, out, err = self.run_script(cluster, '--drain-timeout', '30')
         self.assertEqual(code, 0, err)
         self.assertIn('Scaling deployment/core-deployment back to 1', out)

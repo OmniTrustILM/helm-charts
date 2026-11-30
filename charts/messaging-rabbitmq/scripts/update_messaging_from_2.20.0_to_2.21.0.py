@@ -52,6 +52,7 @@ PRODUCERS = (
     ('deployment', 'scheduler-service-deployment'),
     ('deployment', 'provisioning-rabbitmq-deployment'),
 )
+PROVISIONING = 'provisioning-rabbitmq-deployment'
 CORE = (('deployment', 'core-deployment'), ('statefulset', 'core'))
 STATE_FILE = 'update-messaging-state.json'
 HOLD = 'ilm-conversion'
@@ -222,15 +223,16 @@ def prepare(cluster, state, classic, instance_queues):
     args = cluster.args
     producers, core = state['workloads'][:-1], state['workloads'][-1:]
     pause(cluster, producers)
-    # An interrupted earlier run can have stopped Core already; it has to run to empty the queues.
-    for kind, name, count in core:
-        if count and not cluster.replicas(kind, name, args.ilm_namespace):
-            print(f'Scaling {kind}/{name} back to {count}')
-            cluster.scale(kind, name, count)
+    # An interrupted earlier run can have stopped Core already; it has to run to empty the queues. Its init
+    # container provisions Core's per-pod queue through provisioning, so provisioning runs again with it.
+    stopped = [(kind, name, count) for kind, name, count in core
+               if count and not cluster.replicas(kind, name, args.ilm_namespace)]
+    needed = [workload for workload in producers if workload[1] == PROVISIONING] if stopped else []
+    resume(cluster, needed + stopped)
     print('Waiting for Core to empty the queues')
     cluster.wait('the queues to empty', lambda: not busy(cluster.queues(), classic + instance_queues),
                  args.drain_timeout)
-    pause(cluster, core)
+    pause(cluster, needed + core)
     # Core declares its per-pod queues when it starts, possibly under new pod names, so they are listed only now.
     queues = cluster.queues()
     instance_queues = [name for name, queue in queues.items()

@@ -1,9 +1,9 @@
 dependencies:
 - name: ilm-lib
   repository: file://../ilm-lib
-  version: 1.4.2-1
+  version: 1.4.2-2-develop
 - name: messaging-rabbitmq
   repository: file://../messaging-rabbitmq
-  version: 4.2.0-5
-digest: sha256:7d702f47a38f08ef23c73588d28f2bb73740c4bac67932078af4e918b7f06a80
-generated: "2026-10-18T07:32:30.2881858+02:00"
+  version: 4.2.0-6-develop
+digest: sha256:2c8bdddda404b341a9908589604b43f47badfe5f0718b2b576ca650986d2b20b
+generated: "2026-11-30T08:54:27.104078+01:00"

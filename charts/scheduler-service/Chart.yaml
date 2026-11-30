@@ -10,13 +10,13 @@ dependencies:
   - name: ilm-lib
     # repository: oci://hub.omnitrustregistry.com/ilm-helm
     repository: file://../ilm-lib
-    version: 1.4.2-1
+    version: 1.4.2-2-develop
   - name: messaging-rabbitmq
     # repository: oci://hub.omnitrustregistry.com/ilm-helm
     repository: file://../messaging-rabbitmq
     tags:
       - messaging
-    version: 4.2.0-5
+    version: 4.2.0-6-develop
     condition: messaging.local
 keywords:
   - ilm
@@ -35,4 +35,4 @@ sources:
   - https://github.com/OmniTrustILM/ilm
   - https://omnitrust.com
   - https://docs.otilm.com
-version: 1.2.0
+version: 1.2.0-1-develop

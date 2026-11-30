@@ -35,7 +35,7 @@ this will take the databse values and convert to the jdbcUrl format
 {{- end -}}
 
 {{- /*
-JDBC URL suffix for the database socket timeout (socketTimeoutSeconds, a positive integer, from
+JDBC URL suffix for the database socket timeout (socketTimeoutSeconds, an integer from 1 to 86400, from
 the global or the chart's database values), continuing the query that jdbcUrl was given:
 - (list $ "connection") renders "&socketTimeout=<seconds>" for the application connection
 - (list $ "migration") renders the suffix for a migration connection, which keeps no timeout
@@ -51,8 +51,8 @@ Both render nothing when the timeout is unset.
 {{- end -}}
 {{- end -}}
 {{- if ne (toString $seconds) "" -}}
-{{- if not (regexMatch "^[1-9][0-9]*$" (toString $seconds)) -}}
-{{- fail (printf "database.socketTimeoutSeconds must be a positive integer, got: %v" $seconds) -}}
+{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" (toString $seconds))) (gt (int64 (toString $seconds)) 86400) -}}
+{{- fail (printf "database.socketTimeoutSeconds must be an integer from 1 to 86400, got: %v" $seconds) -}}
 {{- end -}}
 {{- if eq (index . 1) "migration" -}}
 &logServerErrorDetail=false&socketTimeout=0

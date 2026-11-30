@@ -1,4 +1,5 @@
-{{- $replicaCount := pluck "replicaCount" .Values.global .Values | compact | first }}
+{{- /* The broker's node count is its own: one, three or five nodes, whatever the global replica count. */}}
+{{- $replicaCount := .Values.replicaCount }}
 {{- $messagingAmqpPort := .Values.service.client.amqp.port }}
 {{- $messagingHttpPort := .Values.service.client.http.port }}
 {{- $additionalInitContainers := (include "messaging-rabbitmq.customization.initContainers" $) }}
@@ -47,6 +48,7 @@ spec:
       securityContext: {{- .Values.podSecurityContext | toYaml | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ template "messaging-rabbitmq.serviceAccountName" . }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       # Nodes use short names (rabbit@<pod>), which keep their data across a change of the cluster domain; the search
       # domain of the headless service makes those names resolvable from the other nodes.
       dnsConfig:
@@ -143,8 +145,9 @@ spec:
             {{- if .Values.image.probes.readiness.custom }}
             {{- toYaml .Values.image.probes.readiness.custom | nindent 12 }}
             {{- else }}
-            exec:
-              command: [ "rabbitmq-diagnostics", "ping" ]
+            # Ready once it accepts AMQP clients, so that a rolling update waits for a restarted node to rejoin.
+            tcpSocket:
+              port: amqp
             {{- end }}
             initialDelaySeconds: {{ .Values.image.probes.readiness.initialDelaySeconds }}
             timeoutSeconds: {{ .Values.image.probes.readiness.timeoutSeconds }}
@@ -191,8 +194,13 @@ spec:
             {{- if $additionalVolumeMounts }}
               {{- $additionalVolumeMounts | nindent 12 }}
             {{- end }}
-          {{- if .Values.messaging.enableFlags }}
           lifecycle:
+            # A stopping node waits until every quorum queue keeps its majority without it.
+            preStop:
+              exec:
+                command: [ "rabbitmq-upgrade", "await_online_quorum_plus_one", "-t",
+                           "{{ .Values.terminationGracePeriodSeconds }}" ]
+          {{- if .Values.messaging.enableFlags }}
             postStart:
               exec:
                 command:

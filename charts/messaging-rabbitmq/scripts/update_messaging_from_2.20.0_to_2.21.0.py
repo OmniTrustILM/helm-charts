@@ -6,17 +6,21 @@
 # RabbitMQ cannot change a queue's type in place and skips queues that already exist when it loads new definitions,
 # so the script converts the classic queues itself. It loses no message:
 #
-#   1. It scales the API gateway and the scheduler to zero, waits until Core has emptied the queues, then stops
-#      provisioning and Core, and waits until no client that may publish to the ilm exchange is connected.
+#   1. It scales the API gateway and the scheduler to zero, waits until Core has emptied the queues and the remote
+#      proxies their own queues, refuses what the proxies publish until ILM runs again, then stops provisioning and
+#      Core, and waits until no other client that may publish to the ilm exchange is connected.
 #   2. It saves the broker's definitions to a local backup file, and what the conversion needs to a state file.
 #   3. While it works, the ilm and ilm-proxy exchanges hand what they cannot route, such as a reply from a remote
-#      proxy, to the queue ilm-conversion instead of dropping it.
-#   4. It deletes the empty classic queues, ILM's and Core's per-pod queues, makes quorum the virtual host's default
-#      queue type, and declares them again as quorum queues. ILM's queues get no delivery limit, so that a message
-#      that keeps failing is never dropped; Core's per-pod queues keep the arguments Core declares them with.
-#   5. It restores every binding to the converted queues, the proxy bindings of the core queue among them, and scales
-#      the components back to their previous replica counts. The queue ilm-conversion is deleted when it is empty
-#      and kept otherwise.
+#      proxy, to a hold queue, ilm-conversion.<exchange>, instead of dropping it.
+#   4. It deletes the empty classic queues: ILM's queues, Core's per-pod queues and the queues of enrolled remote
+#      proxies. It makes quorum the virtual host's default queue type and declares them again as quorum queues. ILM's
+#      queues get no delivery limit, so that a message that keeps failing is never dropped; the other queues keep the
+#      arguments they were declared with. The latest-only queues time-quality.config and time-quality.config-request
+#      lose their one message; Core publishes its configuration again when it starts.
+#   5. It restores every binding to the converted queues, the proxy bindings among them, waits until the broker has
+#      returned the held messages to their exchanges, which route them to the converted queues, and scales the
+#      components back to their previous replica counts. A hold queue is deleted when it is empty and kept with what
+#      nothing routes otherwise.
 #
 # Since 2.21.0, the broker nodes start in parallel, so that they can form a cluster again after a full restart, and
 # the volume template is 1Gi. A StatefulSet cannot change either, so helm upgrade fails on the old StatefulSet. The
@@ -32,6 +36,7 @@
 # The script needs kubectl access to the release namespace and was tested on RabbitMQ 4.2.0.
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -45,7 +50,7 @@ QUEUES = (
     'core.events', 'provider.status-poll', 'provider.discovery-work', 'time-quality.config',
     'time-quality.config-request', 'time-quality.results',
 )
-# Core republishes its configuration to these at start, so their last message is not drained.
+# Core publishes its configuration to these again when it starts, so their last message is not drained.
 LATEST_ONLY = ('time-quality.config', 'time-quality.config-request')
 PRODUCERS = (
     ('deployment', 'api-gateway-deployment'),
@@ -53,9 +58,14 @@ PRODUCERS = (
     ('deployment', 'provisioning-rabbitmq-deployment'),
 )
 PROVISIONING = 'provisioning-rabbitmq-deployment'
+SCHEDULER = 'scheduler-service-deployment'
+PROXY_EXCHANGE = 'ilm-proxy'
 CORE = (('deployment', 'core-deployment'), ('statefulset', 'core'))
 STATE_FILE = 'update-messaging-state.json'
+# The prefix of the hold queues, their exchanges and policies, one each per exchange: ilm-conversion.<exchange>.
 HOLD = 'ilm-conversion'
+# The broker retries an unroutable dead-lettered message every few minutes; wait for more than one retry.
+RETURN_SECONDS = 420
 BROKER = 'messaging-statefulset'
 HEADLESS_SERVICE = 'messaging-service-headless'
 OLD_VOLUME_SIZE = '100Mi'
@@ -98,8 +108,12 @@ class Cluster:
 
     def queues(self):
         out = self.rabbitmqctl('list_queues', '-p', self.args.vhost, '--formatter', 'json',
-                               'name', 'type', 'messages_ready', 'messages_unacknowledged').stdout
+                               'name', 'type', 'messages_ready', 'messages_unacknowledged', 'messages').stdout
         return {queue['name']: queue for queue in json.loads(out)}
+
+    def listing(self, kind, *columns):
+        return json.loads(self.rabbitmqctl(f'list_{kind}', '-p', self.args.vhost, '--formatter', 'json',
+                                           *columns).stdout)
 
     def definitions(self):
         return json.loads(self.rabbitmqctl('export_definitions', '-').stdout)
@@ -125,6 +139,10 @@ class Cluster:
                             'status.phase!=Succeeded,status.phase!=Failed', '-o', 'name',
                             namespace=namespace).stdout.split()
 
+    def ready(self, kind, name):
+        self.kubectl('rollout', 'status', f'{kind}/{name}', f'--timeout={self.args.drain_timeout}s',
+                     namespace=self.args.ilm_namespace)
+
     def wait(self, what, done, timeout):
         deadline = self.clock() + timeout
         while not done():
@@ -136,6 +154,24 @@ class Cluster:
 def busy(queues, names):
     return [name for name in names if name in queues and name not in LATEST_ONLY
             and queues[name]['messages_ready'] + queues[name]['messages_unacknowledged']]
+
+
+def hold_name(exchange):
+    return f'{HOLD}.{exchange}'
+
+
+def is_hold(name):
+    return name == HOLD or name.startswith(HOLD + '.')
+
+
+def proxy_queues(queues, exchanges, bindings):
+    """Classic queues of enrolled remote proxies: bound from a topic exchange with a routing key ending in .<queue>."""
+    topics = {exchange['name'] for exchange in exchanges if exchange['type'] == 'topic'}
+    found = {binding['destination_name'] for binding in bindings
+             if binding['destination_kind'] == 'queue' and binding['source_name'] in topics
+             and binding['routing_key'].endswith('.' + binding['destination_name'])}
+    return sorted(name for name in found if name not in QUEUES and not INSTANCE_QUEUE.match(name)
+                  and queues.get(name, {}).get('type') == 'classic')
 
 
 def bindings_to(definitions, vhost, names):
@@ -167,6 +203,32 @@ def publishers(cluster, definitions):
     return sorted({connection['user'] for connection in json.loads(out)
                    if connection['vhost'] == vhost and write.get(connection['user'])
                    and re.search(write[connection['user']], 'ilm')})
+
+
+def fence_proxies(cluster, state):
+    """Refuse what the enrolled proxies publish, such as their health checks, until ILM runs again.
+
+    A message that reaches core after Core stops would keep it from being deleted. A refused publish fails at the
+    proxy, which reconnects; the proxies keep reading their own queues."""
+    vhost = cluster.args.vhost
+    if 'fenced' not in state:
+        # Users that publish only to the proxy exchange; the others are ILM's components or administrators.
+        state['fenced'] = {p['user']: p for p in cluster.listing('permissions')
+                           if p['write'] and re.search(p['write'], PROXY_EXCHANGE) and not re.search(p['write'], 'ilm')}
+        save_state(state)
+    for user, permission in state['fenced'].items():
+        print(f'Refusing what broker user {user} publishes until ILM runs again')
+        cluster.rabbitmqctl('set_permissions', '-p', vhost, user, permission['configure'], '', permission['read'])
+        # An open channel keeps the permissions it has checked, so the proxies reconnect.
+        cluster.rabbitmqctl('close_all_user_connections', user, 'ILM messaging upgrade')
+
+
+def restart(cluster, state):
+    """Let the proxies publish again and scale the components back."""
+    for user, permission in state.get('fenced', {}).items():
+        cluster.rabbitmqctl('set_permissions', '-p', cluster.args.vhost, user, permission['configure'],
+                            permission['write'], permission['read'])
+    resume(cluster, state['workloads'])
 
 
 def write_private(path, data):
@@ -219,6 +281,16 @@ def resume(cluster, workloads):
             cluster.scale(kind, name, count)
 
 
+def drain(cluster, names):
+    timeout = cluster.args.drain_timeout
+    print('Waiting for Core and the remote proxies to empty the queues')
+    try:
+        cluster.wait('the queues to empty', lambda: not busy(cluster.queues(), names), timeout)
+    except ConversionError:
+        raise ConversionError(f'queues {busy(cluster.queues(), names)} did not empty within {timeout}s; a remote '
+                              'proxy\'s queue empties only while its proxy is connected') from None
+
+
 def prepare(cluster, state, classic, instance_queues):
     args = cluster.args
     producers, core = state['workloads'][:-1], state['workloads'][-1:]
@@ -227,11 +299,19 @@ def prepare(cluster, state, classic, instance_queues):
     provisioning = [workload for workload in producers if workload[1] == PROVISIONING]
     pause(cluster, [workload for workload in producers if workload[1] != PROVISIONING])
     # An interrupted earlier run can have stopped either of them already; Core has to run to empty the queues.
-    resume(cluster, [(kind, name, count) for kind, name, count in provisioning + core
-                     if count and not cluster.replicas(kind, name, args.ilm_namespace)])
-    print('Waiting for Core to empty the queues')
-    cluster.wait('the queues to empty', lambda: not busy(cluster.queues(), classic + instance_queues),
-                 args.drain_timeout)
+    stopped = [(kind, name, count) for kind, name, count in provisioning + core
+               if count and not cluster.replicas(kind, name, args.ilm_namespace)]
+    if stopped:
+        # Core's init container also waits for the scheduler, which stops again once Core runs.
+        scheduler = [workload for workload in producers if workload[1] == SCHEDULER]
+        resume(cluster, scheduler + stopped)
+        for kind, name, _ in core:
+            cluster.ready(kind, name)
+        pause(cluster, scheduler)
+    drain(cluster, classic + instance_queues)
+    fence_proxies(cluster, state)
+    # Core empties what the proxies sent before they were refused.
+    drain(cluster, classic + instance_queues)
     pause(cluster, provisioning + core)
     # Core declares its per-pod queues when it starts, possibly under new pod names, so they are listed only now.
     queues = cluster.queues()
@@ -257,6 +337,7 @@ def prepare(cluster, state, classic, instance_queues):
     print(f'Saved the broker definitions, which include password hashes, to {backup}')
     # A per-pod queue can have expired since the inspection; only exported queues can be declared again.
     exported = {queue['name'] for queue in definitions.get('queues', []) if queue['vhost'] == args.vhost}
+    classic = [name for name in classic if name in exported]
     instance_queues = [name for name in instance_queues if name in exported]
     targets = classic + instance_queues
     bindings = bindings_to(definitions, args.vhost, targets)
@@ -283,18 +364,22 @@ def hold(cluster, state):
     if not sources:
         return
     cluster.rabbitmqctl('import_definitions', stdin=json.dumps({
-        # The exchange deletes itself with its only binding, when the hold queue is deleted.
-        'exchanges': [{'name': HOLD, 'vhost': vhost, 'type': 'fanout', 'durable': True, 'auto_delete': True,
-                       'internal': False, 'arguments': {}}],
-        # A quorum queue keeps every message across the broker restart of helm upgrade, persistent or not.
-        'queues': [{'name': HOLD, 'vhost': vhost, 'durable': True, 'auto_delete': False,
-                    'arguments': {'x-queue-type': 'quorum', 'x-delivery-limit': -1}}],
-        'bindings': [{'source': HOLD, 'vhost': vhost, 'destination': HOLD, 'destination_type': 'queue',
-                      'routing_key': '', 'arguments': {}}]}))
-    cluster.wait('the hold queue', lambda: HOLD in cluster.queues(), 120)
-    pattern = '^(' + '|'.join(re.escape(source) for source in sources) + ')$'
-    cluster.rabbitmqctl('set_policy', '-p', vhost, '--apply-to', 'exchanges', '--priority', '1000', HOLD, pattern,
-                        json.dumps({'alternate-exchange': HOLD}))
+        # An exchange deletes itself with its only binding, when its hold queue is deleted.
+        'exchanges': [{'name': hold_name(source), 'vhost': vhost, 'type': 'fanout', 'durable': True,
+                       'auto_delete': True, 'internal': False, 'arguments': {}} for source in sources],
+        # A quorum queue keeps every message across a broker restart, persistent or not. A held message expires at
+        # once and goes back to the exchange it was published to, with its routing key; dead-lettered at least once,
+        # it stays in the hold queue until that exchange routes it to a queue.
+        'queues': [{'name': hold_name(source), 'vhost': vhost, 'durable': True, 'auto_delete': False,
+                    'arguments': {'x-queue-type': 'quorum', 'x-message-ttl': 1000, 'x-dead-letter-exchange': source,
+                                  'x-dead-letter-strategy': 'at-least-once', 'x-overflow': 'reject-publish'}}
+                   for source in sources],
+        'bindings': [{'source': hold_name(source), 'vhost': vhost, 'destination': hold_name(source),
+                      'destination_type': 'queue', 'routing_key': '', 'arguments': {}} for source in sources]}))
+    cluster.wait('the hold queues', lambda: all(hold_name(source) in cluster.queues() for source in sources), 120)
+    for source in sources:
+        cluster.rabbitmqctl('set_policy', '-p', vhost, '--apply-to', 'exchanges', '--priority', '1000', hold_name(source),
+                            f'^{re.escape(source)}$', json.dumps({'alternate-exchange': hold_name(source)}))
 
 
 def policies(cluster):
@@ -303,20 +388,31 @@ def policies(cluster):
 
 
 def release(cluster):
+    """Stop holding, wait until the held messages are back in their queues, and delete the empty hold queues."""
     vhost = cluster.args.vhost
-    if HOLD not in cluster.queues():
-        return
-    cluster.rabbitmqctl('clear_policy', '-p', vhost, HOLD, check=False)
-    if HOLD in policies(cluster):
-        print(f'Warning: the policy {HOLD!r} could not be cleared; clear it, then inspect and delete the queue {HOLD!r}')
+    held = sorted(name for name in cluster.queues() if is_hold(name))
+    for name in held:
+        cluster.rabbitmqctl('clear_policy', '-p', vhost, name, check=False)
+    if set(held) & policies(cluster):
+        print(f'Warning: the policies {sorted(set(held) & policies(cluster))} could not be cleared; clear them, then '
+              f'inspect and delete the queues {held}')
         return
     cluster.sleep(STATISTICS_SECONDS)
-    queue = cluster.queues()[HOLD]
-    if queue['messages_ready'] + queue['messages_unacknowledged']:
-        print(f'Warning: messages that could not be routed while the queues were converted are kept in queue '
-              f'{HOLD!r}; inspect them, then delete the queue')
-    else:
-        cluster.rabbitmqctl('delete_queue', '-p', vhost, HOLD)
+
+    def waiting():
+        queues = cluster.queues()
+        return [name for name in held if queues[name]['messages']]
+    if waiting():
+        print('Waiting for the held messages to reach their queues')
+        with contextlib.suppress(ConversionError):
+            cluster.wait('the held messages', lambda: not waiting(), RETURN_SECONDS)
+    left = waiting()
+    for name in held:
+        if name in left:
+            print(f'Warning: messages that nothing routes are kept in queue {name!r}; inspect them, then delete the '
+                  f'queue')
+        else:
+            cluster.rabbitmqctl('delete_queue', '-p', vhost, name)
 
 
 def delete_classic(cluster, state):
@@ -347,7 +443,7 @@ def delete_classic(cluster, state):
             if result.returncode:
                 raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
             continue
-        if name in reachable and reversible and queue['type'] == 'classic' and queue['messages_ready']:
+        if reversible and queue['type'] == 'classic' and queue['messages_ready']:
             raise RolledBack(f'a message reached the queue {name} while ILM was stopped', list(deleted))
         raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
 
@@ -386,7 +482,7 @@ def complete(cluster, state):
     cluster.wait('the bindings', restored, 120)
     release(cluster)
     print(f"Converted {len(targets)} queues to quorum queues and restored {len(state['bindings'])} bindings")
-    resume(cluster, state['workloads'])
+    restart(cluster, state)
 
 
 def grow_volumes(cluster):
@@ -438,14 +534,16 @@ def inspect(cluster, fresh):
                if (name in QUEUES or INSTANCE_QUEUE.match(name)) and queue['type'] not in ('classic', 'quorum')]
     if offline:
         raise ConversionError(f'queues {offline} are not online; start every broker node first')
+    exchanges = cluster.listing('exchanges', 'name', 'type')
+    bindings = cluster.listing('bindings', 'source_name', 'destination_name', 'destination_kind', 'routing_key')
     classic = [name for name in QUEUES if queues.get(name, {}).get('type') == 'classic']
+    classic += proxy_queues(queues, exchanges, bindings)
     instance_queues = [name for name, queue in queues.items()
                        if INSTANCE_QUEUE.match(name) and queue['type'] == 'classic']
-    if fresh and (classic or instance_queues):
-        exchanges = json.loads(cluster.rabbitmqctl('list_exchanges', '-p', vhost, '--formatter', 'json',
-                                                   'name').stdout)
-        if HOLD in queues or HOLD in policies(cluster) or HOLD in {exchange['name'] for exchange in exchanges}:
-            raise ConversionError(f'a queue, exchange or policy named {HOLD!r} exists; inspect and remove it first')
+    names = {*queues, *policies(cluster), *(exchange['name'] for exchange in exchanges)}
+    if fresh and (classic or instance_queues) and any(is_hold(name) for name in names):
+        raise ConversionError(f'a queue, exchange or policy named {HOLD!r} or {HOLD}.<exchange> exists; inspect and '
+                              'remove it first')
     return classic, instance_queues
 
 
@@ -498,7 +596,7 @@ def main(argv=None, cluster_factory=Cluster):
             classic, instance_queues = inspect(cluster, fresh=state is None)
             if not classic and not instance_queues:
                 if state:
-                    resume(cluster, state['workloads'])
+                    restart(cluster, state)
                     os.remove(STATE_FILE)
                 print('All ILM queues are quorum queues already')
                 cluster.rabbitmqctl('update_vhost_metadata', cluster.args.vhost, '--default-queue-type', 'quorum')
@@ -519,7 +617,7 @@ def main(argv=None, cluster_factory=Cluster):
         try:
             state = prepare(cluster, state, classic, instance_queues)
         except (ConversionError, OSError) as error:
-            resume(cluster, state['workloads'])
+            restart(cluster, state)
             os.remove(STATE_FILE)
             print(f'Error: {error}. Nothing was converted.', file=sys.stderr)
             return 1
@@ -530,8 +628,9 @@ def main(argv=None, cluster_factory=Cluster):
         restore(cluster, state, error.deleted)
         release(cluster)
         # Back to pausing before anything starts, so that an interrupted resume is followed by a new drain.
-        save_state({'identity': state['identity'], 'phase': 'pausing', 'workloads': state['workloads']})
-        resume(cluster, state['workloads'])
+        save_state({'identity': state['identity'], 'phase': 'pausing', 'workloads': state['workloads'],
+                    'fenced': state.get('fenced', {})})
+        restart(cluster, state)
         os.remove(STATE_FILE)
         print(f'Error: {error}. Nothing was converted; ILM runs again and Core processes the message. Run this '
               f'script again.', file=sys.stderr)

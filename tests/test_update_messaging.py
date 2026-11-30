@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -40,9 +41,11 @@ class FakeCluster:
         self.fail = fail
         self.fail_times = fail_times
         self.expire_instance_queue = False
-        self.publish_while_core_missing = False
+        # The routing key of a remote proxy's reply published to ilm-proxy while core is deleted.
+        self.publish_while_core_missing = None
         self.lost = 0
-        self.policy = None
+        self.retry_at = 0
+        self.policies = {}
         self.exchanges = {}
         self.connections = [{'user': 'proxy', 'vhost': '/'}]
         self.broker = {'template': '100Mi', 'policy': 'OrderedReady', 'replicas': 1}
@@ -63,9 +66,13 @@ class FakeCluster:
         for name in self.stuck:
             self.queues[name]['ready'] = 1
         self.queues['core-0'] = {'type': 'classic', 'arguments': {'x-expires': 1800000}, 'ready': 0, 'unacked': 0}
+        # An enrolled remote proxy's queue, which the connected proxy empties.
+        self.queues['proxy.abc123'] = {'type': 'classic', 'arguments': {}, 'ready': 2, 'unacked': 0}
+        self.proxy_online = True
         self.bindings = [binding('ilm', name, name) for name in update_messaging.QUEUES if name != 'core']
         self.bindings += [binding('ilm-proxy', 'core', f'proxymessage.{code}') for code in ('abc123', 'def456')]
         self.bindings.append(binding('ilm-proxy', 'core-0', 'proxymessage.*.core-0'))
+        self.bindings.append(binding('ilm-proxy', 'proxy.abc123', 'coremessage.proxy.abc123'))
         self.scaled = []
         self.workload_namespace = 'ilm'
         self.service_uid = 'uid-1'
@@ -79,7 +86,16 @@ class FakeCluster:
         self.interrupt_after_delete = None
         self.statefulset_readable = True
         self.queue_declared_on_core_start = None
-        self.core_needs_provisioning = False
+        # Core's init container waits for provisioning and the scheduler before Core starts.
+        self.core_needs_dependencies = False
+        self.core_started = True
+        self.permissions = {user: {'user': user, 'configure': configure, 'write': write, 'read': read}
+                            for user, configure, write, read in (('admin', '.*', '.*', '.*'),
+                                                                 ('core', '', '^ilm(-proxy)?$', '^core.*$'),
+                                                                 ('proxy', '', '^ilm-proxy$', '^proxy\\..*$'))}
+        # Enrolled proxies send health checks to core, through ilm-proxy, while they may write to it.
+        self.proxy_health_checks = True
+        self.closed = []
 
     def sleep(self, seconds):
         self.now += seconds
@@ -108,6 +124,9 @@ class FakeCluster:
         if argv[1:3] == ['statefulset', 'messaging-statefulset'] or argv[:2] in (['get', 'pvc'], ['get', 'storageclass'],
                                                                               ['patch', 'pvc']):
             return self.volume(argv)
+        if argv[:2] == ['rollout', 'status']:
+            assert argv[2] in ('deployment/core-deployment', 'statefulset/core'), argv
+            return self.result(0) if self.core_running() else self.result(1, err='timed out waiting for the rollout')
         if argv[:2] == ['get', 'pods']:
             assert argv[4:6] == ['--field-selector', 'status.phase!=Succeeded,status.phase!=Failed'], argv
             name = argv[3].removeprefix('app=')
@@ -136,6 +155,8 @@ class FakeCluster:
                 self.queues[new_queue] = {'type': self.default_queue_type, 'arguments': {'x-expires': 1800000},
                                           'ready': 0, 'unacked': 0}
                 self.bindings.append(binding('ilm-proxy', new_queue, f'proxymessage.*.{new_queue}'))
+            if key[1] in ('core', 'core-deployment'):
+                self.core_started = bool(count) and self.dependencies_running()
             if self.interrupt_after_first_scale or (self.interrupt_on_first_scale_up and count):
                 self.interrupt_after_first_scale = self.interrupt_on_first_scale_up = False
                 raise KeyboardInterrupt
@@ -178,11 +199,32 @@ class FakeCluster:
         seed = 'rabbit@messaging-statefulset-0' if status == 'joined' else f'rabbit@{pod}'
         return self.result(0, json.dumps({'running_nodes': [seed, f'rabbit@{pod}']}))
 
+    def deliver_held(self):
+        """The broker's dead-letter retry, minutes apart: a held message reaches the queues its exchange routes it to."""
+        for queue in self.queues.values():
+            if 'held' not in queue:
+                continue
+            kept = []
+            for source, routing_key in queue['held']:
+                routes = [b['destination'] for b in self.bindings
+                          if (b['source'], b['routing_key']) == (source, routing_key)]
+                if self.now < self.retry_at or not routes:
+                    kept.append((source, routing_key))
+                for destination in routes if self.now >= self.retry_at else ():
+                    self.queues[destination]['ready'] += 1
+            queue['held'] = kept
+
+    def dependencies_running(self):
+        return not self.core_needs_dependencies or all(
+            self.workloads.get(('deployment', name)) for name in ('provisioning-rabbitmq-deployment',
+                                                                  'scheduler-service-deployment'))
+
     def core_running(self):
-        if self.core_needs_provisioning and not self.workloads.get(('deployment', 'provisioning-rabbitmq-deployment')):
-            # Core's init container waits for provisioning to declare its per-pod queue.
+        if not any(count for (_, name), count in self.workloads.items() if name in ('core', 'core-deployment')):
             return False
-        return any(count for (_, name), count in self.workloads.items() if name in ('core', 'core-deployment'))
+        # A starting Core pod stays in its init container until its dependencies run.
+        self.core_started = self.core_started or self.dependencies_running()
+        return self.core_started
 
     def rabbitmqctl(self, argv, stdin):
         command = argv[0]
@@ -191,12 +233,19 @@ class FakeCluster:
             return self.result(69, err=f'{command} failed')
         if command == 'list_queues':
             assert argv[1:5] == ['-p', '/', '--formatter', 'json'], argv
+            assert argv[5:] == ['name', 'type', 'messages_ready', 'messages_unacknowledged', 'messages'], argv
+            if self.proxy_health_checks and self.permissions['proxy']['write'] and 'core' in self.queues:
+                self.queues['core']['ready'] += 1
             if self.core_running():
                 for name, queue in self.queues.items():
                     if name in update_messaging.QUEUES and name not in self.stuck | set(update_messaging.LATEST_ONLY):
                         queue['ready'] = 0
+            self.deliver_held()
+            if self.proxy_online and 'proxy.abc123' in self.queues:
+                self.queues['proxy.abc123']['ready'] = 0
             return self.result(0, json.dumps([
-                {'name': name, 'type': q['type'], 'messages_ready': q['ready'], 'messages_unacknowledged': q['unacked']}
+                {'name': name, 'type': q['type'], 'messages_ready': q['ready'], 'messages_unacknowledged': q['unacked'],
+                 'messages': q['ready'] + q['unacked'] + len(q.get('held', []))}
                 for name, q in self.queues.items()]))
         if command == 'list_connections':
             connected = list(self.connections)
@@ -204,15 +253,34 @@ class FakeCluster:
                 connected.append({'user': 'core', 'vhost': '/'})
             return self.result(0, json.dumps(connected))
         if command == 'list_exchanges':
-            assert argv[1:] == ['-p', '/', '--formatter', 'json', 'name'], argv
-            return self.result(0, json.dumps([{'name': name} for name in ('ilm', 'ilm-proxy', *self.exchanges)]))
+            assert argv[1:] == ['-p', '/', '--formatter', 'json', 'name', 'type'], argv
+            return self.result(0, json.dumps([{'name': '', 'type': 'direct'}, {'name': 'amq.topic', 'type': 'topic'},
+                                              {'name': 'ilm', 'type': 'direct'}, {'name': 'ilm-proxy', 'type': 'topic'}]
+                                             + [{'name': name, 'type': e['type']} for name, e in self.exchanges.items()]))
+        if command == 'list_bindings':
+            assert argv[1:] == ['-p', '/', '--formatter', 'json', 'source_name', 'destination_name', 'destination_kind',
+                                'routing_key'], argv
+            return self.result(0, json.dumps([{'source_name': b['source'], 'destination_name': b['destination'],
+                                               'destination_kind': b['destination_type'], 'routing_key': b['routing_key']}
+                                              for b in self.bindings]))
+        if command == 'list_permissions':
+            assert argv[1:] == ['-p', '/', '--formatter', 'json'], argv
+            return self.result(0, json.dumps(list(self.permissions.values())))
+        if command == 'set_permissions':
+            assert argv[1:3] == ['-p', '/'], argv
+            self.permissions[argv[3]] = dict(zip(('user', 'configure', 'write', 'read'), argv[3:]))
+            return self.result(0)
+        if command == 'close_all_user_connections':
+            self.closed.append(argv[1])
+            return self.result(0)
         if command == 'list_policies':
             assert argv[1:] == ['-p', '/', '--formatter', 'json'], argv
-            return self.result(0, json.dumps([{'name': self.policy}] if self.policy else []))
+            return self.result(0, json.dumps([{'name': name} for name in self.policies]))
         if command == 'set_policy':
-            assert argv[1:8] == ['-p', '/', '--apply-to', 'exchanges', '--priority', '1000', 'ilm-conversion'], argv
-            assert argv[8] in ('^(ilm|ilm\\-proxy)$', '^(ilm|ilm\\-proxy|replies)$'), argv
-            self.policy = json.loads(argv[9])['alternate-exchange']
+            assert argv[1:7] == ['-p', '/', '--apply-to', 'exchanges', '--priority', '1000'], argv
+            source = argv[7].removeprefix('ilm-conversion.')
+            assert source in ('ilm', 'ilm-proxy', 'replies') and argv[8] == f'^{re.escape(source)}$', argv
+            self.policies[argv[7]] = json.loads(argv[9])['alternate-exchange']
             if self.message_to_core_when_held:
                 # A remote proxy's reply that reaches core or a Core pod queue after the final drain check.
                 self.message_to_core_when_held = False
@@ -225,7 +293,7 @@ class FakeCluster:
         if command == 'clear_policy':
             if not self.policy_clearable:
                 return self.result(69, err='clear_policy failed')
-            self.policy = None
+            self.policies.pop(argv[-1], None)
             return self.result(0)
         if command == 'export_definitions':
             if self.expire_instance_queue_on_export:
@@ -238,8 +306,7 @@ class FakeCluster:
                                'internal': False, 'arguments': {}}
                               for name, kind in (('ilm', 'direct'), ('ilm-proxy', 'topic'))]
                 + list(self.exchanges.values()),
-                'permissions': [{'user': user, 'vhost': '/', 'write': write} for user, write in
-                                (('admin', '.*'), ('core', '^ilm(-proxy)?$'), ('proxy', '^ilm-proxy$'))],
+                'permissions': [{**permission, 'vhost': '/'} for permission in self.permissions.values()],
                 'queues': [{'name': name, 'vhost': '/', 'durable': True, 'auto_delete': False, 'type': q['type'],
                             'arguments': {**q['arguments'], 'x-queue-type': q['type']}}
                            for name, q in self.queues.items()],
@@ -265,8 +332,10 @@ class FakeCluster:
                 self.lost_delete_response = None
                 return self.result(1, err='error: lost connection to pod')
             if name == 'core' and self.publish_while_core_missing:
-                if self.policy:
-                    self.queues[self.policy]['ready'] += 1
+                hold = self.policies.get('ilm-conversion.ilm-proxy')
+                if hold:
+                    self.queues[hold].setdefault('held', []).append(('ilm-proxy', self.publish_while_core_missing))
+                    self.retry_at = self.now + 150
                 else:
                     self.lost += 1
             return self.result(0)
@@ -317,12 +386,15 @@ class ConvertQuorumTest(unittest.TestCase):
                     expected |= LATEST_ONLY_ARGUMENTS
                 if update_messaging.INSTANCE_QUEUE.match(name):
                     expected = {'x-expires': 1800000}
+                if name == 'proxy.abc123':
+                    expected = {}
                 self.assertEqual(queue['arguments'], expected)
         self.assertEqual(cluster.default_queue_type, 'quorum')
-        self.assertIsNone(cluster.policy)
+        self.assertEqual(cluster.policies, {})
         self.assertEqual(cluster.lost, 0)
         self.assertCountEqual(cluster.bindings, bindings)
         self.assertEqual(cluster.workloads, workloads)
+        self.assertEqual(cluster.permissions['proxy']['write'], '^ilm-proxy$')
         self.assertFalse(os.path.exists(update_messaging.STATE_FILE))
 
     def test_converts_queues_and_restores_bindings(self):
@@ -330,22 +402,53 @@ class ConvertQuorumTest(unittest.TestCase):
         bindings = list(cluster.bindings)
         code, out, err = self.run_script(cluster)
         self.assertEqual(code, 0, err)
-        self.assertEqual(set(cluster.queues), {*update_messaging.QUEUES, 'core-0'})
+        self.assertEqual(set(cluster.queues), {*update_messaging.QUEUES, 'core-0', 'proxy.abc123'})
         self.assert_converted(cluster, bindings)
-        self.assertIn('Converted 13 queues to quorum queues and restored 14 bindings', out)
+        self.assertIn('Converted 14 queues to quorum queues and restored 15 bindings', out)
         backups = [name for name in os.listdir() if name.startswith('rabbitmq-definitions-')]
         self.assertEqual(len(backups), 1)
         self.assertEqual(stat.S_IMODE(os.stat(backups[0]).st_mode), 0o600)
 
-    def test_message_published_while_core_is_missing_is_kept(self):
+    def test_message_published_while_core_is_missing_reaches_core(self):
         cluster = FakeCluster()
-        cluster.publish_while_core_missing = True
+        cluster.publish_while_core_missing = 'proxymessage.abc123'
         code, out, err = self.run_script(cluster)
         self.assertEqual(code, 0, err)
         self.assertEqual(cluster.lost, 0)
-        self.assertEqual(cluster.queues['ilm-conversion']['ready'], 1)
-        self.assertIn("kept in queue 'ilm-conversion'", out)
-        self.assertTrue(cluster.exchanges['ilm-conversion']['auto_delete'])
+        self.assertEqual(cluster.queues['core']['ready'], 1)
+        self.assertIn('Waiting for the held messages to reach their queues', out)
+        self.assertFalse([name for name in [*cluster.queues, *cluster.exchanges] if update_messaging.is_hold(name)])
+
+    def test_held_message_that_nothing_routes_is_kept(self):
+        cluster = FakeCluster()
+        cluster.publish_while_core_missing = 'proxymessage.unknown'
+        code, out, err = self.run_script(cluster)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cluster.queues['ilm-conversion.ilm-proxy']['held'], [('ilm-proxy', 'proxymessage.unknown')])
+        self.assertIn("nothing routes are kept in queue 'ilm-conversion.ilm-proxy'", out)
+        self.assertNotIn('ilm-conversion.ilm', cluster.queues)
+        self.assertEqual(cluster.policies, {})
+
+    def test_hold_queues_dead_letter_to_their_exchange(self):
+        cluster = FakeCluster()
+        cluster.policy_clearable = False
+        self.assertEqual(self.run_script(cluster)[0], 0)
+        for source in ('ilm', 'ilm-proxy'):
+            with self.subTest(source=source):
+                self.assertEqual(cluster.queues[f'ilm-conversion.{source}']['arguments'],
+                                 {'x-message-ttl': 1000, 'x-dead-letter-exchange': source,
+                                  'x-dead-letter-strategy': 'at-least-once', 'x-overflow': 'reject-publish'})
+                self.assertTrue(cluster.exchanges[f'ilm-conversion.{source}']['auto_delete'])
+                self.assertEqual(cluster.policies[f'ilm-conversion.{source}'], f'ilm-conversion.{source}')
+
+    def test_proxy_queue_that_does_not_drain_converts_nothing(self):
+        cluster = FakeCluster()
+        cluster.proxy_online = False
+        code, _, err = self.run_script(cluster, '--drain-timeout', '30')
+        self.assertEqual(code, 1)
+        self.assertIn("queues ['proxy.abc123'] did not empty within 30s", err)
+        self.assertTrue(all(queue['type'] == 'classic' for queue in cluster.queues.values()))
+        self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_grows_the_volume_and_releases_the_statefulset(self):
         cluster = FakeCluster()
@@ -437,7 +540,7 @@ class ConvertQuorumTest(unittest.TestCase):
 
     def test_interrupted_resume_after_a_rollback_drains_again(self):
         cluster = FakeCluster()
-        cluster.core_needs_provisioning = True
+        cluster.core_needs_dependencies = True
         cluster.message_to_core_when_held = True
         cluster.interrupt_on_first_scale_up = True
         with self.assertRaises(KeyboardInterrupt):
@@ -502,7 +605,7 @@ class ConvertQuorumTest(unittest.TestCase):
         for key in cluster.workloads:
             cluster.workloads[key] = 0
         cluster.queue_declared_on_core_start = 'core-deployment-5d8f9c7b6-x2k4p'
-        cluster.core_needs_provisioning = True
+        cluster.core_needs_dependencies = True
         code, out, err = self.run_script(cluster, '--drain-timeout', '30')
         self.assertEqual(code, 0, err)
         self.assertIn('Scaling deployment/core-deployment back to 1', out)
@@ -511,6 +614,49 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(cluster.queues['core-deployment-5d8f9c7b6-x2k4p']['type'], 'quorum')
         self.assertIn(binding('ilm-proxy', 'core-deployment-5d8f9c7b6-x2k4p',
                               'proxymessage.*.core-deployment-5d8f9c7b6-x2k4p'), cluster.bindings)
+        self.assertEqual(cluster.workloads, WORKLOADS)
+
+    def test_rerun_stops_the_scheduler_again_before_the_drain(self):
+        cluster = FakeCluster()
+        with open(update_messaging.STATE_FILE, 'w') as file:
+            json.dump({'identity': {'namespace': 'ilm', 'ilm_namespace': 'ilm', 'vhost': '/',
+                                    'pod': 'messaging-statefulset-0', 'broker': 'uid-1'},
+                       'phase': 'pausing', 'workloads': [[kind, name, count] for (kind, name), count
+                                                         in WORKLOADS.items()]}, file)
+        for key in cluster.workloads:
+            cluster.workloads[key] = 0
+        cluster.core_needs_dependencies = True
+        self.assertEqual(self.run_script(cluster)[0], 0)
+        scheduler = [count for _, name, count in cluster.scaled if name == 'scheduler-service-deployment']
+        core = [count for _, name, count in cluster.scaled if name == 'core-deployment']
+        self.assertEqual((scheduler[:3], core[:2]), ([0, 1, 0], [1, 0]))
+        stops = [entry for entry in cluster.scaled if entry[2] == 0]
+        self.assertLess(stops.index(('deployment', 'scheduler-service-deployment', 0)),
+                        stops.index(('deployment', 'core-deployment', 0)))
+
+    def test_proxies_are_refused_until_ilm_runs_again(self):
+        cluster = FakeCluster()
+        cluster.interrupt_after_delete = 'core'
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_script(cluster)
+        self.assertEqual(cluster.closed, ['proxy'])
+        self.assertEqual(cluster.permissions['proxy'],
+                         {'user': 'proxy', 'configure': '', 'write': '', 'read': '^proxy\\..*$'})
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cluster.permissions['proxy']['write'], '^ilm-proxy$')
+        self.assertEqual(cluster.queues['core']['type'], 'quorum')
+
+    def test_message_in_another_queue_rolls_back(self):
+        cluster = FakeCluster()
+        cluster.message_to_core_when_held = True
+        cluster.late_reply_queue = 'core.events'
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('the queue core.events', err)
+        self.assertEqual(cluster.queues['core.events']['ready'], 1)
+        self.assertTrue(all(q['type'] == 'classic' for q in cluster.queues.values()))
+        self.assertEqual(cluster.permissions['proxy']['write'], '^ilm-proxy$')
         self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_expired_per_pod_queue_still_allows_a_rollback(self):
@@ -558,8 +704,8 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(cluster.queues['core-0'], before['core-0'])
         self.assertCountEqual(cluster.bindings, bindings)
         self.assertTrue(all(q['type'] == 'classic' for name, q in cluster.queues.items()))
-        self.assertNotIn('ilm-conversion', cluster.queues)
-        self.assertIsNone(cluster.policy)
+        self.assertFalse([name for name in cluster.queues if update_messaging.is_hold(name)])
+        self.assertEqual(cluster.policies, {})
         self.assertEqual(cluster.default_queue_type, 'classic')
         self.assertEqual(cluster.workloads, WORKLOADS)
         self.assertFalse(os.path.exists(update_messaging.STATE_FILE))
@@ -586,7 +732,7 @@ class ConvertQuorumTest(unittest.TestCase):
         code, out, err = self.run_script(cluster)
         self.assertEqual(code, 0, err)
         self.assertIn('could not be cleared', out)
-        self.assertIn('ilm-conversion', cluster.queues)
+        self.assertIn('ilm-conversion.ilm', cluster.queues)
 
     def test_workloads_in_another_namespace(self):
         cluster = FakeCluster()
@@ -640,12 +786,22 @@ class ConvertQuorumTest(unittest.TestCase):
                                                            'unacked': 0})
 
     def test_existing_hold_queue_is_refused(self):
+        for name in ('ilm-conversion', 'ilm-conversion.ilm'):
+            with self.subTest(name=name):
+                cluster = FakeCluster()
+                cluster.queues[name] = {'type': 'classic', 'arguments': {}, 'ready': 0, 'unacked': 0}
+                code, _, err = self.run_script(cluster)
+                self.assertEqual(code, 1)
+                self.assertIn("named 'ilm-conversion' or ilm-conversion.<exchange> exists", err)
+                self.assertEqual(cluster.scaled, [])
+
+    def test_existing_hold_exchange_is_refused(self):
         cluster = FakeCluster()
-        cluster.queues['ilm-conversion'] = {'type': 'classic', 'arguments': {}, 'ready': 0, 'unacked': 0}
+        cluster.exchanges['ilm-conversion.ilm-proxy'] = {'name': 'ilm-conversion.ilm-proxy', 'type': 'fanout',
+                                                         'auto_delete': True}
         code, _, err = self.run_script(cluster)
         self.assertEqual(code, 1)
-        self.assertIn("named 'ilm-conversion' exists", err)
-        self.assertEqual(cluster.scaled, [])
+        self.assertIn('exists; inspect and remove it first', err)
 
     def test_unreadable_storage_class_keeps_the_size(self):
         cluster = FakeCluster()

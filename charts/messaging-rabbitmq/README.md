@@ -72,7 +72,7 @@ Global values are used to define common parameters for the chart and all its sub
 
 | Parameter                                 | Default value | Description                                                           |
 |-------------------------------------------|---------------|-----------------------------------------------------------------------|
-| global.replicaCount                       | `1`           | Number of replicas for the application                                |
+| global.replicaCount                       | `1`           | Not used by the broker; see `replicaCount`                            |
 | global.config.enabled                     | `false`       | Enables global configuration                                          |
 | global.image.registry                     | `""`          | Global docker registry name                                           |
 | global.image.repository                   | `""`          | Global docker image repository name                                   |
@@ -104,6 +104,8 @@ The following values may be configured:
 |----------------------------------------------|---------------------------|------------------------------------------------------------------------------------------------------------------------|
 | nameOverride                                 | `messaging-rabbitmq`                      | Override for the chart name. Used as the `app.kubernetes.io/name` selector label value and as input to the fullname helper. Pinned to keep selectors stable across chart renames; changing this requires manual cleanup of existing Deployments. |
 | fullnameOverride                             | `""`                                      | Override for the fully qualified app name.                                                                             |
+| replicaCount                                 | `1`                       | Number of broker nodes: 1, 3 or 5                                                                                      |
+| terminationGracePeriodSeconds                | `600`                     | Seconds a stopping node waits for the others to keep a majority of every quorum queue                                  |
 | image.registry                               | `hub.omnitrustregistry.com`               | Docker registry name for the image                                                                                     |
 | image.repository                             | `ilm`              | Docker image repository name                                                                                           |
 | image.name                                   | `rabbitmq`     | Docker image name                                                                                                      |
@@ -177,7 +179,7 @@ For mode details about probes, see the [Kubernetes documentation](https://kubern
 | image.probes.liveness.successThreshold     | `1`           | Success threshold for liveness probe                                               |
 | image.probes.liveness.failureThreshold     | `6`           | Failure threshold for liveness probe                                               |
 | image.probes.readiness.enabled             | `true`        | Enable/disable readiness probe                                                     |
-| image.probes.readiness.custom              | `{}`          | Custom readiness probe command. When defined, it will override the default command |
+| image.probes.readiness.custom              | `{}`          | Custom readiness probe. When defined, it replaces the default check of the AMQP port |
 | image.probes.readiness.initialDelaySeconds | `10`          | Initial delay seconds for readiness probe                                          |
 | image.probes.readiness.timeoutSeconds      | `20`          | Timeout seconds for readiness probe                                                |
 | image.probes.readiness.periodSeconds       | `30`          | Period seconds for readiness probe                                                 |

@@ -82,6 +82,24 @@ class QuorumQueuesTest(unittest.TestCase):
         template = object_by_name(objects, 'StatefulSet', 'messaging-statefulset')['spec']['volumeClaimTemplates'][0]
         self.assertEqual(template['spec']['resources']['requests']['storage'], '1Gi')
 
+    def test_broker_node_count_ignores_the_global_replica_count(self):
+        values = synthetic_values('ilm')
+        values['global']['replicaCount'] = 2
+        values.setdefault('messagingService', {})['replicaCount'] = 3
+        objects = render('ilm', values)
+        self.assertEqual(object_by_name(objects, 'StatefulSet', 'messaging-statefulset')['spec']['replicas'], 3)
+        self.assertEqual(object_by_name(objects, 'Deployment', 'core-deployment')['spec']['replicas'], 2)
+
+    def test_rolling_update_waits_for_each_node(self):
+        objects = render('messaging-rabbitmq', synthetic_values('messaging-rabbitmq'))
+        pod = object_by_name(objects, 'StatefulSet', 'messaging-statefulset')['spec']['template']['spec']
+        container = pod['containers'][0]
+        self.assertEqual(container['readinessProbe']['tcpSocket'], {'port': 'amqp'})
+        self.assertEqual(container['lifecycle']['preStop']['exec']['command'],
+                         ['rabbitmq-upgrade', 'await_online_quorum_plus_one', '-t', '600'])
+        self.assertEqual(pod['terminationGracePeriodSeconds'], 600)
+
+
 
 if __name__ == '__main__':
     unittest.main()

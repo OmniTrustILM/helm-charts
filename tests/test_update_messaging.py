@@ -647,6 +647,24 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(cluster.permissions['proxy']['write'], '^ilm-proxy$')
         self.assertEqual(cluster.queues['core']['type'], 'quorum')
 
+    def test_backup_keeps_the_proxies_permissions(self):
+        cluster = FakeCluster()
+        self.assertEqual(self.run_script(cluster)[0], 0)
+        [backup] = [name for name in os.listdir() if name.startswith('rabbitmq-definitions-')]
+        with open(backup) as file:
+            permissions = {p['user']: p['write'] for p in json.load(file)['permissions']}
+        self.assertEqual(permissions, {'admin': '.*', 'core': '^ilm(-proxy)?$', 'proxy': '^ilm-proxy$'})
+
+    def test_queue_of_another_application_is_left_alone(self):
+        cluster = FakeCluster()
+        cluster.exchanges['shop.events'] = {'name': 'shop.events', 'vhost': '/', 'type': 'topic', 'durable': True,
+                                            'auto_delete': False, 'internal': False, 'arguments': {}}
+        cluster.queues['orders'] = {'type': 'classic', 'arguments': {}, 'ready': 4, 'unacked': 0}
+        cluster.bindings.append(binding('shop.events', 'orders', 'shop.orders'))
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cluster.queues['orders'], {'type': 'classic', 'arguments': {}, 'ready': 4, 'unacked': 0})
+
     def test_message_in_another_queue_rolls_back(self):
         cluster = FakeCluster()
         cluster.message_to_core_when_held = True

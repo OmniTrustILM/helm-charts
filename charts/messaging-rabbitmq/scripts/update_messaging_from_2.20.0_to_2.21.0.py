@@ -164,11 +164,10 @@ def is_hold(name):
     return name == HOLD or name.startswith(HOLD + '.')
 
 
-def proxy_queues(queues, exchanges, bindings):
-    """Classic queues of enrolled remote proxies: bound from a topic exchange with a routing key ending in .<queue>."""
-    topics = {exchange['name'] for exchange in exchanges if exchange['type'] == 'topic'}
+def proxy_queues(queues, bindings):
+    """Classic queues of enrolled remote proxies: bound from the proxy exchange with a routing key ending in .<queue>."""
     found = {binding['destination_name'] for binding in bindings
-             if binding['destination_kind'] == 'queue' and binding['source_name'] in topics
+             if binding['destination_kind'] == 'queue' and binding['source_name'] == PROXY_EXCHANGE
              and binding['routing_key'].endswith('.' + binding['destination_name'])}
     return sorted(name for name in found if name not in QUEUES and not INSTANCE_QUEUE.match(name)
                   and queues.get(name, {}).get('type') == 'classic')
@@ -333,7 +332,12 @@ def prepare(cluster, state, classic, instance_queues):
         raise ConversionError(f'broker users {connected} are still connected and may publish to ILM\'s queues; '
                               'stop the clients that use them') from None
     backup = f"rabbitmq-definitions-{datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.json"
-    write_private(backup, definitions)
+    # The backup keeps the proxies' permissions as they were before they were refused.
+    fenced = state.get('fenced', {})
+    write_private(backup, {**definitions, 'permissions': [
+        {**permission, **{key: fenced[permission['user']][key] for key in ('configure', 'write', 'read')}}
+        if permission['vhost'] == args.vhost and permission['user'] in fenced else permission
+        for permission in definitions.get('permissions', [])]})
     print(f'Saved the broker definitions, which include password hashes, to {backup}')
     # A per-pod queue can have expired since the inspection; only exported queues can be declared again.
     exported = {queue['name'] for queue in definitions.get('queues', []) if queue['vhost'] == args.vhost}
@@ -537,7 +541,7 @@ def inspect(cluster, fresh):
     exchanges = cluster.listing('exchanges', 'name', 'type')
     bindings = cluster.listing('bindings', 'source_name', 'destination_name', 'destination_kind', 'routing_key')
     classic = [name for name in QUEUES if queues.get(name, {}).get('type') == 'classic']
-    classic += proxy_queues(queues, exchanges, bindings)
+    classic += proxy_queues(queues, bindings)
     instance_queues = [name for name, queue in queues.items()
                        if INSTANCE_QUEUE.match(name) and queue['type'] == 'classic']
     names = {*queues, *policies(cluster), *(exchange['name'] for exchange in exchanges)}

@@ -74,6 +74,7 @@ class FakeCluster:
         # Broker pods other than messaging-statefulset-0: 'joined', 'separate', or 'down' (never finished starting).
         self.other_brokers = {}
         self.expire_instance_queue_on_export = False
+        self.expire_instance_queue_when_held = False
 
     def sleep(self, seconds):
         self.now += seconds
@@ -199,6 +200,10 @@ class FakeCluster:
                 # A remote proxy's reply that reaches core or a Core pod queue after the final drain check.
                 self.message_to_core_when_held = False
                 self.queues[self.late_reply_queue]['ready'] += 1
+            if self.expire_instance_queue_when_held:
+                self.expire_instance_queue_when_held = False
+                self.queues.pop('core-0')
+                self.bindings = [b for b in self.bindings if b['destination'] != 'core-0']
             return self.result(0)
         if command == 'clear_policy':
             if not self.policy_clearable:
@@ -378,6 +383,17 @@ class ConvertQuorumTest(unittest.TestCase):
         cluster.broker = {'template': '1Gi', 'policy': 'Parallel', 'replicas': 1}
         self.assertEqual(self.run_script(cluster)[0], 0)
         self.assertEqual(cluster.broker, {'template': '1Gi', 'policy': 'Parallel', 'replicas': 1})
+
+    def test_expired_per_pod_queue_still_allows_a_rollback(self):
+        cluster = FakeCluster()
+        cluster.expire_instance_queue_when_held = True
+        cluster.message_to_core_when_held = True
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('Core processes the message', err)
+        self.assertEqual(cluster.queues['core']['ready'], 1)
+        self.assertEqual(cluster.workloads, WORKLOADS)
+        self.assertFalse(os.path.exists(update_messaging.STATE_FILE))
 
     def test_message_in_core_pod_queue_rolls_back(self):
         cluster = FakeCluster()

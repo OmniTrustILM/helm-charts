@@ -304,26 +304,29 @@ def delete_classic(cluster, state):
     vhost = cluster.args.vhost
     targets = state['classic'] + state['instance_queues']
     queues = cluster.queues()
-    untouched = all(queues.get(name, {}).get('type') == 'classic' for name in targets)
+    # Recorded deletions, not queue types, tell whether anything changed: a per-pod queue can also expire on its own.
+    prior = list(state.get('deleted', []))
+    deleted = state.setdefault('deleted', [])
     # First the queues remote proxies publish to, Core's per-pod queues and core, which can still receive a message
     # while ILM is stopped.
     reachable = [name for name in state['instance_queues'] + ['core'] if name in targets]
-    deleted = []
     for name in reachable + [name for name in targets if name not in reachable]:
         if queues.get(name, {}).get('type') != 'classic':
             continue
         drained = () if name in LATEST_ONLY else ('--if-empty',)
         result = cluster.rabbitmqctl('delete_queue', '-p', vhost, *drained, name, check=False)
-        # A per-pod queue can expire on its own while Core is stopped.
-        if not result.returncode:
-            deleted.append(name)
-            continue
         if 'No such queue' in result.stderr:
             continue
-        # Roll back only when the queue is still there with a message: a lost response can hide a done deletion.
-        queue = cluster.queues().get(name, {})
-        if name in reachable and untouched and queue.get('type') == 'classic' and queue.get('messages_ready'):
-            raise RolledBack(f'a message reached the queue {name} while ILM was stopped', deleted)
+        queue = cluster.queues().get(name)
+        # A lost response can hide a deletion that happened, so the broker decides.
+        if not result.returncode or queue is None:
+            deleted.append(name)
+            save_state(state)
+            if result.returncode:
+                raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
+            continue
+        if name in reachable and not prior and queue['type'] == 'classic' and queue['messages_ready']:
+            raise RolledBack(f'a message reached the queue {name} while ILM was stopped', list(deleted))
         raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
 
 

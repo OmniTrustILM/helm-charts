@@ -85,14 +85,30 @@ A broker without persistence (`persistence.enabled: false`) loses the queues and
 With `global.messaging.existingSecret`, the broker loads its definitions from your Secret, which this chart version does not change. After the conversion, convert the `messaging.definitions.json` your Secret holds, so that a rebuilt broker creates quorum queues too:
 
 ```bash
-kubectl get secret <your-secret> --namespace <namespace> -o jsonpath='{.data.messaging\.definitions\.json}' \
+(umask 077
+ kubectl get secret <your-secret> --namespace <namespace> -o jsonpath='{.data.messaging\.definitions\.json}' \
   | base64 -d \
   | jq '.vhosts |= map(.metadata.default_queue_type = "quorum")
         | .queues |= map(.arguments += {"x-queue-type": "quorum", "x-delivery-limit": -1})' \
-  > definitions.json
+  > definitions.json)
 ```
 
 Store `definitions.json` as the `messaging.definitions.json` key of your Secret with the tool that manages it, then delete the file: it contains the broker users' passwords.
+
+##### Separate broker nodes
+
+Before 2.21.0, broker nodes beyond the first did not join it. Under RabbitMQ 4 they never finished starting, but a node that did start ran as a broker of its own, and clients may have used it. The script then stops before changing anything and names those pods. For each of them, check its queues:
+
+```bash
+kubectl exec <pod> --namespace <namespace> -c rabbitmq -- rabbitmqctl list_queues -p <vhost> name messages
+```
+
+When a queue there holds messages, let Core consume them or move them to the same queue on `messaging-statefulset-0`, for example with the [Shovel](https://www.rabbitmq.com/docs/shovel) plugin. When all of the pod's queues are empty, delete its volume and the pod, so that it starts empty and joins the cluster after the upgrade, then run the script again:
+
+```bash
+kubectl delete pvc data-<pod> --namespace <namespace> --wait=false
+kubectl delete pod <pod> --namespace <namespace>
+```
 
 #### External RabbitMQ
 

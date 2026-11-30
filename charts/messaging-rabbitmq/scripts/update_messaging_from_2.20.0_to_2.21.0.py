@@ -91,8 +91,8 @@ class Cluster:
             raise ConversionError(f"kubectl {' '.join(argv[:3])} failed: {result.stderr.strip()}")
         return result
 
-    def rabbitmqctl(self, *argv, stdin=None, check=True):
-        return self.kubectl('exec', '-i', self.args.pod, '-c', 'rabbitmq', '--', 'rabbitmqctl', *argv,
+    def rabbitmqctl(self, *argv, stdin=None, check=True, pod=None):
+        return self.kubectl('exec', '-i', pod or self.args.pod, '-c', 'rabbitmq', '--', 'rabbitmqctl', *argv,
                             stdin=stdin, check=check)
 
     def queues(self):
@@ -244,6 +244,9 @@ def prepare(cluster, state, classic, instance_queues):
     backup = f"rabbitmq-definitions-{datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.json"
     write_private(backup, definitions)
     print(f'Saved the broker definitions, which include password hashes, to {backup}')
+    # A per-pod queue can have expired since the inspection; only exported queues can be declared again.
+    exported = {queue['name'] for queue in definitions.get('queues', []) if queue['vhost'] == args.vhost}
+    instance_queues = [name for name in instance_queues if name in exported]
     targets = classic + instance_queues
     state = {**state, 'phase': 'converting', 'classic': classic, 'instance_queues': instance_queues,
              'originals': [queue for queue in definitions.get('queues', [])
@@ -413,6 +416,23 @@ def inspect(cluster, fresh):
     return classic, instance_queues
 
 
+def check_single_cluster(cluster):
+    """Refuse broker replicas that run as brokers of their own: converting one would leave the others behind."""
+    seed = f'rabbit@{BROKER}-0'
+    separate = []
+    for index in range(1, cluster.replicas('statefulset', BROKER) or 1):
+        pod = f'{BROKER}-{index}'
+        status = cluster.rabbitmqctl('cluster_status', '--formatter', 'json', check=False, pod=pod)
+        # A node that never joined the first one also never started serving clients, so it holds no messages.
+        if status.returncode:
+            continue
+        if seed not in json.loads(status.stdout).get('running_nodes', []):
+            separate.append(pod)
+    if separate:
+        raise ConversionError(f'the broker pods {separate} run as brokers of their own, not in one cluster with '
+                              f'{BROKER}-0, and may hold messages; see "Separate broker nodes" in the upgrade guide')
+
+
 def workloads_of(cluster):
     namespace = cluster.args.ilm_namespace
     producers = [(kind, name, count) for kind, name in PRODUCERS
@@ -452,6 +472,7 @@ def main(argv=None, cluster_factory=Cluster):
                 prepare_statefulset(cluster)
                 return 0
             if state is None:
+                check_single_cluster(cluster)
                 # Saved before the first scale-down, so that an interrupted run still knows the replica counts.
                 state = {'identity': identity(cluster), 'phase': 'pausing', 'workloads': workloads_of(cluster)}
                 save_state(state)

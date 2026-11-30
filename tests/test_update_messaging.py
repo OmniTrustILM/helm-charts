@@ -71,6 +71,9 @@ class FakeCluster:
         self.service_uid = 'uid-1'
         self.policy_clearable = True
         self.lost_delete_response = None
+        # Broker pods other than messaging-statefulset-0: 'joined', 'separate', or 'down' (never finished starting).
+        self.other_brokers = {}
+        self.expire_instance_queue_on_export = False
 
     def sleep(self, seconds):
         self.now += seconds
@@ -92,7 +95,9 @@ class FakeCluster:
         if argv[1:3] == ['service', 'messaging-service-headless']:
             return self.result(0, self.service_uid)
         if argv[0] == 'exec':
-            assert argv[1:6] == ['-i', 'messaging-statefulset-0', '-c', 'rabbitmq', '--'], argv
+            assert argv[1] == '-i' and argv[3:6] == ['-c', 'rabbitmq', '--'], argv
+            if argv[2] != 'messaging-statefulset-0':
+                return self.other_broker(argv[2], argv[7:])
             return self.rabbitmqctl(argv[7:], input)
         if argv[1:3] == ['statefulset', 'messaging-statefulset'] or argv[:2] in (['get', 'pvc'], ['get', 'storageclass'],
                                                                               ['patch', 'pvc']):
@@ -150,6 +155,14 @@ class FakeCluster:
         field = 'class' if argv[4] == 'jsonpath={.spec.storageClassName}' else 'size'
         return self.result(0, claim[field])
 
+    def other_broker(self, pod, argv):
+        assert argv == ['cluster_status', '--formatter', 'json'], argv
+        status = self.other_brokers[pod]
+        if status == 'down':
+            return self.result(69, err='Error: unable to perform an operation on node')
+        seed = 'rabbit@messaging-statefulset-0' if status == 'joined' else f'rabbit@{pod}'
+        return self.result(0, json.dumps({'running_nodes': [seed, f'rabbit@{pod}']}))
+
     def core_running(self):
         return any(count for (_, name), count in self.workloads.items() if name in ('core', 'core-deployment'))
 
@@ -193,6 +206,10 @@ class FakeCluster:
             self.policy = None
             return self.result(0)
         if command == 'export_definitions':
+            if self.expire_instance_queue_on_export:
+                self.expire_instance_queue_on_export = False
+                self.queues.pop('core-0')
+                self.bindings = [b for b in self.bindings if b['destination'] != 'core-0']
             return self.result(0, json.dumps({
                 'permissions': [{'user': user, 'vhost': '/', 'write': write} for user, write in
                                 (('admin', '.*'), ('core', '^ilm(-proxy)?$'), ('proxy', '^ilm-proxy$'))],
@@ -324,6 +341,30 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(self.run_script(cluster)[0], 0)
         self.assertEqual(cluster.claims['data-messaging-statefulset-0']['size'], '5Gi')
         self.assertIsNone(cluster.broker)
+
+    def test_separate_broker_replica_is_refused(self):
+        cluster = FakeCluster()
+        cluster.broker['replicas'] = 3
+        cluster.other_brokers = {'messaging-statefulset-1': 'separate', 'messaging-statefulset-2': 'joined'}
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn("['messaging-statefulset-1'] run as brokers of their own", err)
+        self.assertEqual(cluster.scaled, [])
+        self.assertTrue(all(queue['type'] == 'classic' for queue in cluster.queues.values()))
+
+    def test_replica_that_never_started_is_no_obstacle(self):
+        cluster = FakeCluster()
+        cluster.broker['replicas'] = 3
+        cluster.other_brokers = {'messaging-statefulset-1': 'down', 'messaging-statefulset-2': 'joined'}
+        self.assertEqual(self.run_script(cluster)[0], 0)
+
+    def test_per_pod_queue_expiring_before_the_export_is_skipped(self):
+        cluster = FakeCluster()
+        cluster.expire_instance_queue_on_export = True
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('core-0', cluster.queues)
+        self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_current_statefulset_keeping_100mi_is_left_alone(self):
         cluster = FakeCluster()

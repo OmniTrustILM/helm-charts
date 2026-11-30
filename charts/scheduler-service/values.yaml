@@ -90,9 +90,8 @@ database:
   name: "ilmdb"
   username: "ilmuser"
   password: "your-strong-password"
-  # JDBC driver parameters appended to the connection URL, used when global.database.jdbcParameters
-  # is empty; never put credentials here
-  jdbcParameters: {}
+  # Database socket timeout in seconds, used when global.database.socketTimeoutSeconds is empty
+  socketTimeoutSeconds: ""
 
 autoscaling:
   enabled: false

@@ -35,6 +35,28 @@ this will take the databse values and convert to the jdbcUrl format
 {{- end -}}
 
 {{- /*
+JDBC URL suffix for the database socket timeout (socketTimeoutSeconds, a positive integer, from
+the global or the chart's database values), continuing the query that jdbcUrl was given:
+- (list $ "connection") renders "&socketTimeout=<seconds>" for the application connection
+- (list $ "migration") renders the suffix for a migration connection, which keeps no timeout
+Both render nothing when the timeout is unset.
+*/}}
+{{- define "ilm-lib.util.format.jdbcSocketTimeout" -}}
+{{- $ := index . 0 -}}
+{{- $seconds := pluck "socketTimeoutSeconds" $.Values.global.database $.Values.database | compact | first -}}
+{{- if $seconds -}}
+{{- if not (regexMatch "^[1-9][0-9]*$" (toString $seconds)) -}}
+{{- fail (printf "database.socketTimeoutSeconds must be a positive integer, got: %v" $seconds) -}}
+{{- end -}}
+{{- if eq (index . 1) "migration" -}}
+&logServerErrorDetail=false&socketTimeout=0
+{{- else -}}
+&socketTimeout={{ $seconds }}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /*
 this will take the databse values and convert to the .NET C# connection string format
 - type, host, port, name are taken from the global values
 */}}

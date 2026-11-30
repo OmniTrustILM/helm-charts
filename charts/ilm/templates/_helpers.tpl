@@ -490,32 +490,3 @@ only global values, and its rollout checksum restarts Kong when the header chang
 {{- define "ilm.clientCertHeader" -}}
 {{- dig "auth" "header" "certificate" "" .Values.global | default .Values.auth.header.certificate -}}
 {{- end -}}
-
-{{/*
-JDBC connection parameters (global.database.jdbcParameters, or database.jdbcParameters when
-the global map is empty) as a query suffix that continues "?characterEncoding=UTF-8":
-"&key=value" per parameter, sorted by key and URL-encoded, numbers in plain decimal. Keys that
-set credentials, the connection target or logServerErrorDetail, and malformed keys, are refused
-in both maps. Argument: (list $ <parameters to merge over>), where the second item replaces
-values of the same keys (the migration URL passes socketTimeout=0 and logServerErrorDetail=false).
-*/}}
-{{- define "ilm.jdbcParameters" -}}
-{{- $ := index . 0 -}}
-{{- $reserved := list "user" "password" "sslpassword" "host" "port" "dbname" "pghost" "pgport" "pgdbname" "logservererrordetail" -}}
-{{- range $supplied := list (($.Values.global).database).jdbcParameters ($.Values.database).jdbcParameters -}}
-{{- range $key, $_ := $supplied -}}
-{{- if or (has (lower $key) $reserved) (not (regexMatch "^[A-Za-z][A-Za-z0-9._-]*$" $key)) -}}
-{{- fail (printf "database.jdbcParameters: key %q is not allowed: use a key starting with a letter (letters, digits, '.', '_', '-'), never user, password, sslpassword, host, port, dbname, PGHOST, PGPORT, PGDBNAME or logServerErrorDetail" $key) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- $params := pluck "jdbcParameters" $.Values.global.database $.Values.database | compact | first | default dict -}}
-{{- $params = merge (deepCopy (index . 1)) $params -}}
-{{- range $key := keys $params | sortAlpha -}}
-{{- $value := index $params $key -}}
-{{- if and (kindIs "float64" $value) (eq (floor $value) $value) -}}
-{{- $value = int64 $value -}}
-{{- end -}}
-&{{ $key | urlquery }}={{ $value | toString | urlquery }}
-{{- end -}}
-{{- end }}

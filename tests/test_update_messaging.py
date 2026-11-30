@@ -78,6 +78,7 @@ class FakeCluster:
         self.interrupt_on_first_scale_up = False
         self.interrupt_after_delete = None
         self.statefulset_readable = True
+        self.queue_declared_on_core_start = None
 
     def sleep(self, seconds):
         self.now += seconds
@@ -127,6 +128,13 @@ class FakeCluster:
                 self.terminating.add(argv[2])
             self.workloads[key] = count
             self.scaled.append((*key, count))
+            new_queue = self.queue_declared_on_core_start
+            if new_queue and count and key[1] in ('core', 'core-deployment'):
+                # Core's init container declares the per-pod queue of the new pod, under the vhost default.
+                self.queue_declared_on_core_start = None
+                self.queues[new_queue] = {'type': self.default_queue_type, 'arguments': {'x-expires': 1800000},
+                                          'ready': 0, 'unacked': 0}
+                self.bindings.append(binding('ilm-proxy', new_queue, f'proxymessage.*.{new_queue}'))
             if self.interrupt_after_first_scale or (self.interrupt_on_first_scale_up and count):
                 self.interrupt_after_first_scale = self.interrupt_on_first_scale_up = False
                 raise KeyboardInterrupt
@@ -488,10 +496,15 @@ class ConvertQuorumTest(unittest.TestCase):
                                                          in WORKLOADS.items()]}, file)
         for key in cluster.workloads:
             cluster.workloads[key] = 0
+        cluster.queue_declared_on_core_start = 'core-deployment-5d8f9c7b6-x2k4p'
         code, out, err = self.run_script(cluster, '--drain-timeout', '30')
         self.assertEqual(code, 0, err)
         self.assertIn('Scaling deployment/core-deployment back to 1', out)
         self.assertEqual(cluster.queues['core.events']['type'], 'quorum')
+        # The per-pod queue of the restarted Core pod is converted too, with its binding.
+        self.assertEqual(cluster.queues['core-deployment-5d8f9c7b6-x2k4p']['type'], 'quorum')
+        self.assertIn(binding('ilm-proxy', 'core-deployment-5d8f9c7b6-x2k4p',
+                              'proxymessage.*.core-deployment-5d8f9c7b6-x2k4p'), cluster.bindings)
         self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_expired_per_pod_queue_still_allows_a_rollback(self):

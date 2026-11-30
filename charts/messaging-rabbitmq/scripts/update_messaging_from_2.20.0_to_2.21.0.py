@@ -231,7 +231,11 @@ def prepare(cluster, state, classic, instance_queues):
     cluster.wait('the queues to empty', lambda: not busy(cluster.queues(), classic + instance_queues),
                  args.drain_timeout)
     pause(cluster, core)
-    left = busy(cluster.queues(), classic + instance_queues)
+    # Core declares its per-pod queues when it starts, possibly under new pod names, so they are listed only now.
+    queues = cluster.queues()
+    instance_queues = [name for name, queue in queues.items()
+                       if INSTANCE_QUEUE.match(name) and queue['type'] == 'classic']
+    left = busy(queues, classic + instance_queues)
     if left:
         raise ConversionError(f'queues {left} received messages while Core stopped')
     definitions = cluster.definitions()

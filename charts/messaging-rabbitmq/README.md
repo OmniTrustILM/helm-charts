@@ -52,6 +52,8 @@ For upgrading the installation, update your configuration and run:
 helm upgrade --namespace ilm -f values.yaml ilm-messaging-rabbitmq oci://hub.omnitrustregistry.com/ilm-helm/messaging-rabbitmq
 ```
 
+Since ILM 2.21.0, the chart declares ILM's queues as quorum queues and the volume defaults to 1Gi. Before upgrading a broker from an earlier version, run [`scripts/update_messaging_from_2.20.0_to_2.21.0.py`](scripts/update_messaging_from_2.20.0_to_2.21.0.py) in the namespace of the ILM release that uses the broker, as described in [Quorum queues](../ilm/docs/upgrading.md#quorum-queues).
+
 ### Uninstall
 
 You can use the `helm uninstall` command to uninstall the application:
@@ -70,7 +72,7 @@ Global values are used to define common parameters for the chart and all its sub
 
 | Parameter                                 | Default value | Description                                                           |
 |-------------------------------------------|---------------|-----------------------------------------------------------------------|
-| global.replicaCount                       | `1`           | Number of replicas for the application                                |
+| global.replicaCount                       | `1`           | Not used by the broker; see `replicaCount`                            |
 | global.config.enabled                     | `false`       | Enables global configuration                                          |
 | global.image.registry                     | `""`          | Global docker registry name                                           |
 | global.image.repository                   | `""`          | Global docker image repository name                                   |
@@ -102,6 +104,8 @@ The following values may be configured:
 |----------------------------------------------|---------------------------|------------------------------------------------------------------------------------------------------------------------|
 | nameOverride                                 | `messaging-rabbitmq`                      | Override for the chart name. Used as the `app.kubernetes.io/name` selector label value and as input to the fullname helper. Pinned to keep selectors stable across chart renames; changing this requires manual cleanup of existing Deployments. |
 | fullnameOverride                             | `""`                                      | Override for the fully qualified app name.                                                                             |
+| replicaCount                                 | `1`                       | Number of broker nodes: 1, 3 or 5                                                                                      |
+| terminationGracePeriodSeconds                | `600`                     | Grace period of a stopping node; all but its last 60 seconds are spent waiting for every quorum queue to keep a majority |
 | image.registry                               | `hub.omnitrustregistry.com`               | Docker registry name for the image                                                                                     |
 | image.repository                             | `ilm`              | Docker image repository name                                                                                           |
 | image.name                                   | `rabbitmq`     | Docker image name                                                                                                      |
@@ -153,7 +157,7 @@ The following values may be configured:
 | persistence.selector             | `{}`                                                    | Selector for dynamic provisioning of RabbitMQ persistence |
 | persistence.accessModes          | `["ReadWriteOnce"]`                                     | Access mode for RabbitMQ persistence                      |
 | persistence.existingClaim        | `""`                                                    | Existing claim name for RabbitMQ persistence              |
-| persistence.size                 | `100Mi`                                                 | Size for RabbitMQ persistence                             |
+| persistence.size                 | `1Gi`                                                   | Size for RabbitMQ persistence                             |
 | persistence.annotations          | `{}`                                                    | Annotations for RabbitMQ persistence                      |
 | messaging.remoteAccess           | `false`                                                 | Enable remote access to messaging service                 |
 | messaging.username               | `"admin"`                                               | Username to access the messaging                          |
@@ -175,7 +179,7 @@ For mode details about probes, see the [Kubernetes documentation](https://kubern
 | image.probes.liveness.successThreshold     | `1`           | Success threshold for liveness probe                                               |
 | image.probes.liveness.failureThreshold     | `6`           | Failure threshold for liveness probe                                               |
 | image.probes.readiness.enabled             | `true`        | Enable/disable readiness probe                                                     |
-| image.probes.readiness.custom              | `{}`          | Custom readiness probe command. When defined, it will override the default command |
+| image.probes.readiness.custom              | `{}`          | Custom readiness probe. When defined, it replaces the default check of the AMQP port |
 | image.probes.readiness.initialDelaySeconds | `10`          | Initial delay seconds for readiness probe                                          |
 | image.probes.readiness.timeoutSeconds      | `20`          | Timeout seconds for readiness probe                                                |
 | image.probes.readiness.periodSeconds       | `30`          | Period seconds for readiness probe                                                 |

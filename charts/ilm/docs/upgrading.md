@@ -103,12 +103,14 @@ Before 2.21.0, broker nodes beyond the first did not join it. Under RabbitMQ 4 t
 kubectl exec <pod> --namespace <namespace> -c rabbitmq -- rabbitmqctl list_queues -p <vhost> name messages
 ```
 
-When a queue there holds messages, let Core consume them or move them to the same queue on `messaging-statefulset-0`, for example with the [Shovel](https://www.rabbitmq.com/docs/shovel) plugin. When all of the pod's queues are empty, delete its volume and the pod, so that it starts empty and joins the cluster after the upgrade, then run the script again:
+When a queue there holds messages, let Core consume them or move them to the same queue on `messaging-statefulset-0`, for example with the [Shovel](https://www.rabbitmq.com/docs/shovel) plugin. When the queues of all those pods are empty, scale the broker down to its first node, so that the old StatefulSet does not start the others again, and delete the volumes of every node beyond the first:
 
 ```bash
-kubectl delete pvc data-<pod> --namespace <namespace> --wait=false
-kubectl delete pod <pod> --namespace <namespace>
+kubectl scale statefulset messaging-statefulset --replicas=1 --namespace <namespace>
+kubectl delete pvc data-messaging-statefulset-<n> --namespace <namespace>
 ```
+
+Then run the script again. `helm upgrade` starts the other nodes again with empty volumes, and they join the cluster.
 
 #### External RabbitMQ
 

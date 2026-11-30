@@ -30,6 +30,9 @@ global:
       enabled: true
       host: "pg-bouncer-service"
       port: 5432
+    # JDBC driver parameters appended to Core's and the scheduler's connection URL, e.g.
+    # socketTimeout: "30". Migrations keep socketTimeout=0. Never put credentials here.
+    jdbcParameters: {}
   trusted:
     certificates: ""
   httpProxy: ""

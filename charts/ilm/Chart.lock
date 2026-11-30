@@ -73,12 +73,12 @@ dependencies:
   version: 4.2.0-5
 - name: scheduler-service
   repository: file://../scheduler-service
-  version: 1.2.0
+  version: 1.2.0-1-develop
 - name: provisioning-rabbitmq
   repository: file://../provisioning-rabbitmq
   version: 1.0.0-3
 - name: pg-bouncer
   repository: file://../pg-bouncer
   version: 1.24.1-p1-3
-digest: sha256:4fcc62b16d5cf972aebe5eeae7c52ab6a8995ef27e6aba484e9b76029ece9d10
-generated: "2026-10-29T19:45:08.893313+01:00"
+digest: sha256:fc598635b29201722b562e5a80a3eccd44e1e5bbd4939091af925d83a5cc782a
+generated: "2026-11-30T07:53:13.7727+01:00"

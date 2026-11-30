@@ -201,7 +201,7 @@ dependencies:
     repository: file://../scheduler-service
     tags:
       - scheduler
-    version: 1.2.0
+    version: 1.2.0-1-develop
     alias: schedulerService
   - condition: provisioningRabbitMq.enabled
     name: provisioning-rabbitmq

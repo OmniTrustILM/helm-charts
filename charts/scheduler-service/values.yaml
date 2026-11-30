@@ -90,6 +90,9 @@ database:
   name: "ilmdb"
   username: "ilmuser"
   password: "your-strong-password"
+  # JDBC driver parameters appended to the connection URL, used when global.database.jdbcParameters
+  # is empty; never put credentials here
+  jdbcParameters: {}
 
 autoscaling:
   enabled: false

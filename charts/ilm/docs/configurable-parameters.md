@@ -30,6 +30,7 @@ Global values are used to define common parameters for the chart and all its sub
 | global.database.pgBouncer.enabled           | `true`                 | Enable pgBouncer for database connection pooling and management       |
 | global.database.pgBouncer.host              | `"pg-bouncer-service"` | Host where is the pgBouncer located                                   |
 | global.database.pgBouncer.port              | `5432`                 | Port on which is the pgBouncer listening                              |
+| global.database.jdbcParameters              | `{}`                   | JDBC driver parameters appended to the connection URL of Core and the scheduler, sorted by key, e.g. `socketTimeout: "30"`; their migrations keep `socketTimeout=0`. No credentials. See [Database connection parameters](https://github.com/OmniTrustILM/operator/blob/main/docs/site/custom-resources/platform.md#database-connection-parameters) |
 | global.trusted.certificates                 | `""`                   | List of additional CA certificates that should be trusted             |
 | global.httpProxy                            | `""`                   | Proxy to be used to access external resources through http            |
 | global.httpsProxy                           | `""`                   | Proxy to be used to access external resources through https           |

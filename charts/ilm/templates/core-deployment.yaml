@@ -218,7 +218,7 @@ spec:
               value: {{ .Values.global.noProxy }}
             {{- end }}
             - name: JDBC_URL
-              value: {{ include "ilm-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8") | quote }}
+              value: {{ printf "%s%s" (include "ilm-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8")) (include "ilm.jdbcParameters" (list . dict)) | quote }}
             - name: JDBC_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -229,6 +229,20 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.database.existingSecret | default "core-secret" | quote }}
                   key: jdbcPassword
+            {{- if include "ilm.jdbcParameters" (list . dict) }}
+            - name: SPRING_FLYWAY_URL
+              value: {{ printf "%s%s" (include "ilm-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8")) (include "ilm.jdbcParameters" (list . (dict "socketTimeout" "0" "logServerErrorDetail" "false"))) | quote }}
+            - name: SPRING_FLYWAY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret | default "core-secret" | quote }}
+                  key: jdbcUsername
+            - name: SPRING_FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret | default "core-secret" | quote }}
+                  key: jdbcPassword
+            {{- end }}
             - name: LOGGING_LEVEL_COM_OTILM
               value: {{ .Values.logging.level | quote }}
             {{- with .Values.logging.format }}

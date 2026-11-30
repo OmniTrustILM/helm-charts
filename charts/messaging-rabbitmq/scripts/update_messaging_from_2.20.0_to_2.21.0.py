@@ -59,7 +59,6 @@ PRODUCERS = (
 )
 PROVISIONING = 'provisioning-rabbitmq-deployment'
 SCHEDULER = 'scheduler-service-deployment'
-PROXY_EXCHANGE = 'ilm-proxy'
 CORE = (('deployment', 'core-deployment'), ('statefulset', 'core'))
 STATE_FILE = 'update-messaging-state.json'
 # The prefix of the hold queues, their exchanges and policies, one each per exchange: ilm-conversion.<exchange>.
@@ -168,10 +167,10 @@ def is_hold(name):
     return name == HOLD or name.startswith(HOLD + '.')
 
 
-def proxy_queues(queues, bindings):
+def proxy_queues(queues, bindings, proxy_exchange):
     """Classic queues of enrolled remote proxies: bound from the proxy exchange with a routing key ending in .<queue>."""
     found = {binding['destination_name'] for binding in bindings
-             if binding['destination_kind'] == 'queue' and binding['source_name'] == PROXY_EXCHANGE
+             if binding['destination_kind'] == 'queue' and binding['source_name'] == proxy_exchange
              and binding['routing_key'].endswith('.' + binding['destination_name'])}
     return sorted(name for name in found if name not in QUEUES and not INSTANCE_QUEUE.match(name)
                   and queues.get(name, {}).get('type') == 'classic')
@@ -199,13 +198,13 @@ def quorum_definitions(definitions, vhost, names):
 
 
 def publishers(cluster, definitions):
-    """Connected broker users that may publish to the ilm exchange, from which ILM's queues receive messages."""
+    """Connected broker users that may publish to the main exchange, from which ILM's queues receive messages."""
     vhost = cluster.args.vhost
     write = {p['user']: p['write'] for p in definitions.get('permissions', []) if p['vhost'] == vhost}
     out = cluster.rabbitmqctl('list_connections', '--formatter', 'json', 'user', 'vhost').stdout
     return sorted({connection['user'] for connection in json.loads(out)
                    if connection['vhost'] == vhost and write.get(connection['user'])
-                   and re.search(write[connection['user']], 'ilm')})
+                   and re.search(write[connection['user']], cluster.args.exchange)})
 
 
 def fence_proxies(cluster, state):
@@ -213,11 +212,13 @@ def fence_proxies(cluster, state):
 
     A message that reaches core after Core stops would keep it from being deleted. A refused publish fails at the
     proxy, which reconnects; the proxies keep reading their own queues."""
-    vhost = cluster.args.vhost
+    args = cluster.args
+    vhost = args.vhost
     if 'fenced' not in state:
         # Users that publish only to the proxy exchange; the others are ILM's components or administrators.
         state['fenced'] = {p['user']: p for p in cluster.listing('permissions')
-                           if p['write'] and re.search(p['write'], PROXY_EXCHANGE) and not re.search(p['write'], 'ilm')}
+                           if p['write'] and re.search(p['write'], args.proxy_exchange)
+                           and not re.search(p['write'], args.exchange)}
         save_state(state)
     for user, permission in state['fenced'].items():
         print(f'Refusing what broker user {user} publishes until ILM runs again')
@@ -547,7 +548,7 @@ def inspect(cluster, fresh):
     exchanges = cluster.listing('exchanges', 'name', 'type')
     bindings = cluster.listing('bindings', 'source_name', 'destination_name', 'destination_kind', 'routing_key')
     classic = [name for name in QUEUES if queues.get(name, {}).get('type') == 'classic']
-    classic += proxy_queues(queues, bindings)
+    classic += proxy_queues(queues, bindings, cluster.args.proxy_exchange)
     instance_queues = [name for name, queue in queues.items()
                        if INSTANCE_QUEUE.match(name) and queue['type'] == 'classic']
     names = {*queues, *policies(cluster), *(exchange['name'] for exchange in exchanges)}
@@ -592,6 +593,9 @@ def main(argv=None, cluster_factory=Cluster):
     parser.add_argument('--namespace', required=True, help='namespace of the RabbitMQ broker')
     parser.add_argument('--ilm-namespace', help='namespace of the ILM workloads (default: the broker namespace)')
     parser.add_argument('--vhost', default='/', help='RabbitMQ virtual host of the platform (default: /)')
+    parser.add_argument('--exchange', default='ilm', help='main exchange of the platform (default: ilm)')
+    parser.add_argument('--proxy-exchange', default='ilm-proxy',
+                        help='exchange of the remote proxies (default: ilm-proxy)')
     parser.add_argument('--pod', default='messaging-statefulset-0', help='RabbitMQ pod to run rabbitmqctl in')
     parser.add_argument('--drain-timeout', type=int, default=600,
                         help='seconds to wait for the queues to empty and the components to stop (default: 600)')

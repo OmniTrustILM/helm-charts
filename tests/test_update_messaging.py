@@ -282,7 +282,7 @@ class FakeCluster:
         if command == 'set_policy':
             assert argv[1:7] == ['-p', '/', '--apply-to', 'exchanges', '--priority', '1000'], argv
             source = argv[7].removeprefix('ilm-conversion.')
-            assert source in ('ilm', 'ilm-proxy', 'replies') and argv[8] == f'^{re.escape(source)}$', argv
+            assert source in ('ilm', 'ilm-proxy', 'replies', 'czertainly-proxy') and argv[8] == f'^{re.escape(source)}$', argv
             self.policies[argv[7]] = json.loads(argv[9])['alternate-exchange']
             if self.message_to_core_when_held:
                 # A remote proxy's reply that reaches core or a Core pod queue after the final drain check.
@@ -662,6 +662,21 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertIn('deployments.apps is forbidden', err)
         self.assertTrue(all(queue['type'] == 'classic' for queue in cluster.queues.values()))
         self.assertEqual(cluster.workloads, WORKLOADS)
+
+    def test_custom_proxy_exchange(self):
+        cluster = FakeCluster()
+        cluster.exchanges['czertainly-proxy'] = {'name': 'czertainly-proxy', 'vhost': '/', 'type': 'topic',
+                                                 'durable': True, 'auto_delete': False, 'internal': False,
+                                                 'arguments': {}}
+        for item in cluster.bindings:
+            if item['source'] == 'ilm-proxy':
+                item['source'] = 'czertainly-proxy'
+        cluster.permissions['proxy']['write'] = '^czertainly-proxy$'
+        code, _, err = self.run_script(cluster, '--proxy-exchange', 'czertainly-proxy')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cluster.closed, ['proxy'])
+        self.assertEqual(cluster.queues['proxy.abc123']['type'], 'quorum')
+        self.assertEqual(cluster.permissions['proxy']['write'], '^czertainly-proxy$')
 
     def test_proxies_are_refused_until_ilm_runs_again(self):
         cluster = FakeCluster()

@@ -403,7 +403,10 @@ def prepare_statefulset(cluster):
     found = cluster.kubectl('get', 'statefulset', BROKER, '-o', 'jsonpath={.spec.podManagementPolicy} '
                             '{.spec.volumeClaimTemplates[0].spec.resources.requests.storage}', check=False)
     if found.returncode:
-        return
+        # Gone already, for example released by an earlier run; any other error must not pass as prepared.
+        if 'NotFound' in found.stderr:
+            return
+        raise ConversionError(f'kubectl get statefulset {BROKER} failed: {found.stderr.strip()}')
     policy, _, size = found.stdout.partition(' ')
     if size == OLD_VOLUME_SIZE:
         grow_volumes(cluster)

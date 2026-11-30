@@ -77,6 +77,7 @@ class FakeCluster:
         self.expire_instance_queue_when_held = False
         self.interrupt_on_first_scale_up = False
         self.interrupt_after_delete = None
+        self.statefulset_readable = True
 
     def sleep(self, seconds):
         self.now += seconds
@@ -136,6 +137,8 @@ class FakeCluster:
         if argv[1:3] == ['statefulset', 'messaging-statefulset']:
             if self.broker is None:
                 return self.result(1, err='Error from server (NotFound): statefulsets not found')
+            if not self.statefulset_readable:
+                return self.result(1, err='Error from server (Forbidden): statefulsets is forbidden')
             if argv[0] == 'delete':
                 assert argv[3] == '--cascade=orphan', argv
                 self.broker = None
@@ -385,6 +388,15 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(self.run_script(cluster)[0], 0)
         self.assertEqual(cluster.broker, {'template': '100Mi', 'policy': 'Parallel', 'replicas': 1})
         self.assertEqual(cluster.claims['data-messaging-statefulset-0']['size'], '1Gi')
+
+    def test_unreadable_statefulset_is_an_error(self):
+        cluster = FakeCluster()
+        cluster.statefulset_readable = False
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('statefulsets is forbidden', err)
+        self.assertEqual(cluster.scaled, [])
+        self.assertTrue(all(queue['type'] == 'classic' for queue in cluster.queues.values()))
 
     def test_current_statefulset_is_left_alone(self):
         cluster = FakeCluster()

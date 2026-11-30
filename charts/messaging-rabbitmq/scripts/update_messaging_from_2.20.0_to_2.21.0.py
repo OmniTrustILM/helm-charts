@@ -139,9 +139,9 @@ class Cluster:
                             'status.phase!=Succeeded,status.phase!=Failed', '-o', 'name',
                             namespace=namespace).stdout.split()
 
-    def ready(self, kind, name):
-        self.kubectl('rollout', 'status', f'{kind}/{name}', f'--timeout={self.args.drain_timeout}s',
-                     namespace=self.args.ilm_namespace)
+    def ready(self, kind, name, timeout):
+        return not self.kubectl('rollout', 'status', f'{kind}/{name}', f'--timeout={timeout}s', check=False,
+                                namespace=self.args.ilm_namespace).returncode
 
     def wait(self, what, done, timeout):
         deadline = self.clock() + timeout
@@ -300,12 +300,14 @@ def prepare(cluster, state, classic, instance_queues):
     # An interrupted earlier run can have stopped either of them already; Core has to run to empty the queues.
     stopped = [(kind, name, count) for kind, name, count in provisioning + core
                if count and not cluster.replicas(kind, name, args.ilm_namespace)]
-    if stopped:
+    # A Core pod that an interrupted run left starting waits in its init container like a stopped one.
+    if stopped or not all(cluster.ready(kind, name, 1) for kind, name, count in core if count):
         # Core's init container also waits for the scheduler, which stops again once Core runs.
         scheduler = [workload for workload in producers if workload[1] == SCHEDULER]
         resume(cluster, scheduler + stopped)
-        for kind, name, _ in core:
-            cluster.ready(kind, name)
+        for kind, name, count in core:
+            if count and not cluster.ready(kind, name, args.drain_timeout):
+                raise ConversionError(f'{kind}/{name} did not become ready within {args.drain_timeout}s')
         pause(cluster, scheduler)
     drain(cluster, classic + instance_queues)
     fence_proxies(cluster, state)

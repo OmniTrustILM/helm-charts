@@ -634,6 +634,23 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertLess(stops.index(('deployment', 'scheduler-service-deployment', 0)),
                         stops.index(('deployment', 'core-deployment', 0)))
 
+    def test_rerun_starts_the_scheduler_for_a_core_left_starting(self):
+        cluster = FakeCluster()
+        with open(update_messaging.STATE_FILE, 'w') as file:
+            json.dump({'identity': {'namespace': 'ilm', 'ilm_namespace': 'ilm', 'vhost': '/',
+                                    'pod': 'messaging-statefulset-0', 'broker': 'uid-1'},
+                       'phase': 'pausing', 'workloads': [[kind, name, count] for (kind, name), count
+                                                         in WORKLOADS.items()]}, file)
+        # An interrupted run scaled Core up, but its pod waits for the stopped scheduler.
+        cluster.workloads[('deployment', 'scheduler-service-deployment')] = 0
+        cluster.workloads[('deployment', 'api-gateway-deployment')] = 0
+        cluster.core_needs_dependencies = True
+        cluster.core_started = False
+        code, _, err = self.run_script(cluster, '--drain-timeout', '30')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cluster.queues['core.events']['type'], 'quorum')
+        self.assertEqual(cluster.workloads, WORKLOADS)
+
     def test_proxies_are_refused_until_ilm_runs_again(self):
         cluster = FakeCluster()
         cluster.interrupt_after_delete = 'core'

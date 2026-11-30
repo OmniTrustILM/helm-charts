@@ -49,6 +49,7 @@ The following functions are defined:
 | `ilm-lib.util.merge`                        | Merge two templates to one yaml                                                  |
 | `ilm-lib.util.format.jdbcUrl`               | Format the JDBC URL connection string based in the database configuration values |
 | `ilm-lib.util.format.netUrl`                | Format the .NET URL connection string based in the database configuration values |
+| `ilm-lib.util.format.jdbcSocketTimeout`     | JDBC URL suffix for `database.socketTimeoutSeconds`, for the application or a migration connection |
 
 ### Images
 

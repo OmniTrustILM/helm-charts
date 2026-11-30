@@ -30,6 +30,9 @@ global:
       enabled: true
       host: "pg-bouncer-service"
       port: 5432
+    # Seconds Core and the scheduler wait for a database reply before they give up on the
+    # connection, e.g. 30; their migrations keep no timeout. Empty: no timeout.
+    socketTimeoutSeconds: ""
   trusted:
     certificates: ""
   httpProxy: ""
@@ -165,6 +168,8 @@ database:
   name: "ilmdb"
   username: "ilmuser"
   password: "your-strong-password"
+  # Core's database socket timeout in seconds, used when global.database.socketTimeoutSeconds is empty
+  socketTimeoutSeconds: ""
 trusted:
   # Dummy Root CA
   certificates: |

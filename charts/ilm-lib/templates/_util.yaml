@@ -43,8 +43,14 @@ Both render nothing when the timeout is unset.
 */}}
 {{- define "ilm-lib.util.format.jdbcSocketTimeout" -}}
 {{- $ := index . 0 -}}
-{{- $seconds := pluck "socketTimeoutSeconds" $.Values.global.database $.Values.database | compact | first -}}
-{{- if $seconds -}}
+{{- $seconds := "" -}}
+{{- range $source := list $.Values.global.database $.Values.database -}}
+{{- $value := (default dict $source).socketTimeoutSeconds -}}
+{{- if and (eq (toString $seconds) "") (not (kindIs "invalid" $value)) (ne (toString $value) "") -}}
+{{- $seconds = $value -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (toString $seconds) "" -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" (toString $seconds)) -}}
 {{- fail (printf "database.socketTimeoutSeconds must be a positive integer, got: %v" $seconds) -}}
 {{- end -}}

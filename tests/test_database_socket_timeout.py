@@ -61,7 +61,7 @@ class DatabaseSocketTimeout(unittest.TestCase):
         self.assertIn('SPRING_LIQUIBASE_URL', env)
 
     def test_invalid_values_are_refused(self):
-        for value in ('-1', 'abc', 1.5):
+        for value in ('-1', 'abc', 1.5, 0, '0', False):
             values = synthetic_values('ilm')
             values['global']['database']['socketTimeoutSeconds'] = value
             with self.subTest(value=value), self.assertRaisesRegex(AssertionError, 'socketTimeoutSeconds'):

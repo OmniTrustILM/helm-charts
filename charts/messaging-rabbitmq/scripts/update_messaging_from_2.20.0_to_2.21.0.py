@@ -6,8 +6,8 @@
 # RabbitMQ cannot change a queue's type in place and skips queues that already exist when it loads new definitions,
 # so the script converts the classic queues itself. It loses no message:
 #
-#   1. It scales the API gateway, the scheduler and provisioning to zero, waits until Core has emptied the queues,
-#      stops Core, and waits until no client that may publish to the ilm exchange is connected.
+#   1. It scales the API gateway and the scheduler to zero, waits until Core has emptied the queues, then stops
+#      provisioning and Core, and waits until no client that may publish to the ilm exchange is connected.
 #   2. It saves the broker's definitions to a local backup file, and what the conversion needs to a state file.
 #   3. While it works, the ilm and ilm-proxy exchanges hand what they cannot route, such as a reply from a remote
 #      proxy, to the queue ilm-conversion instead of dropping it.
@@ -222,17 +222,17 @@ def resume(cluster, workloads):
 def prepare(cluster, state, classic, instance_queues):
     args = cluster.args
     producers, core = state['workloads'][:-1], state['workloads'][-1:]
-    pause(cluster, producers)
-    # An interrupted earlier run can have stopped Core already; it has to run to empty the queues. Its init
-    # container provisions Core's per-pod queue through provisioning, so provisioning runs again with it.
-    stopped = [(kind, name, count) for kind, name, count in core
-               if count and not cluster.replicas(kind, name, args.ilm_namespace)]
-    needed = [workload for workload in producers if workload[1] == PROVISIONING] if stopped else []
-    resume(cluster, needed + stopped)
+    # Core's init container provisions its per-pod queue through provisioning, so provisioning keeps running with
+    # Core until the queues are empty. It acts only on enrollments, which come through the stopped API gateway.
+    provisioning = [workload for workload in producers if workload[1] == PROVISIONING]
+    pause(cluster, [workload for workload in producers if workload[1] != PROVISIONING])
+    # An interrupted earlier run can have stopped either of them already; Core has to run to empty the queues.
+    resume(cluster, [(kind, name, count) for kind, name, count in provisioning + core
+                     if count and not cluster.replicas(kind, name, args.ilm_namespace)])
     print('Waiting for Core to empty the queues')
     cluster.wait('the queues to empty', lambda: not busy(cluster.queues(), classic + instance_queues),
                  args.drain_timeout)
-    pause(cluster, needed + core)
+    pause(cluster, provisioning + core)
     # Core declares its per-pod queues when it starts, possibly under new pod names, so they are listed only now.
     queues = cluster.queues()
     instance_queues = [name for name, queue in queues.items()

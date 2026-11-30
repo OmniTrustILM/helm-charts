@@ -437,6 +437,7 @@ class ConvertQuorumTest(unittest.TestCase):
 
     def test_interrupted_resume_after_a_rollback_drains_again(self):
         cluster = FakeCluster()
+        cluster.core_needs_provisioning = True
         cluster.message_to_core_when_held = True
         cluster.interrupt_on_first_scale_up = True
         with self.assertRaises(KeyboardInterrupt):

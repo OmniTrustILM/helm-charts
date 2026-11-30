@@ -479,6 +479,21 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertCountEqual(cluster.bindings, bindings)
         self.assertEqual(cluster.default_queue_type, 'quorum')
 
+    def test_rerun_after_core_was_stopped_starts_core_to_drain(self):
+        cluster = FakeCluster()
+        with open(update_messaging.STATE_FILE, 'w') as file:
+            json.dump({'identity': {'namespace': 'ilm', 'ilm_namespace': 'ilm', 'vhost': '/',
+                                    'pod': 'messaging-statefulset-0', 'broker': 'uid-1'},
+                       'phase': 'pausing', 'workloads': [[kind, name, count] for (kind, name), count
+                                                         in WORKLOADS.items()]}, file)
+        for key in cluster.workloads:
+            cluster.workloads[key] = 0
+        code, out, err = self.run_script(cluster, '--drain-timeout', '30')
+        self.assertEqual(code, 0, err)
+        self.assertIn('Scaling deployment/core-deployment back to 1', out)
+        self.assertEqual(cluster.queues['core.events']['type'], 'quorum')
+        self.assertEqual(cluster.workloads, WORKLOADS)
+
     def test_expired_per_pod_queue_still_allows_a_rollback(self):
         cluster = FakeCluster()
         cluster.expire_instance_queue_when_held = True

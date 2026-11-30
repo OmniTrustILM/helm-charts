@@ -222,6 +222,11 @@ def prepare(cluster, state, classic, instance_queues):
     args = cluster.args
     producers, core = state['workloads'][:-1], state['workloads'][-1:]
     pause(cluster, producers)
+    # An interrupted earlier run can have stopped Core already; it has to run to empty the queues.
+    for kind, name, count in core:
+        if count and not cluster.replicas(kind, name, args.ilm_namespace):
+            print(f'Scaling {kind}/{name} back to {count}')
+            cluster.scale(kind, name, count)
     print('Waiting for Core to empty the queues')
     cluster.wait('the queues to empty', lambda: not busy(cluster.queues(), classic + instance_queues),
                  args.drain_timeout)

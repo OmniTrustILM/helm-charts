@@ -89,6 +89,7 @@ class FakeCluster:
         # Core's init container waits for provisioning and the scheduler before Core starts.
         self.core_needs_dependencies = False
         self.core_started = True
+        self.rollout_readable = True
         self.permissions = {user: {'user': user, 'configure': configure, 'write': write, 'read': read}
                             for user, configure, write, read in (('admin', '.*', '.*', '.*'),
                                                                  ('core', '', '^ilm(-proxy)?$', '^core.*$'),
@@ -126,6 +127,8 @@ class FakeCluster:
             return self.volume(argv)
         if argv[:2] == ['rollout', 'status']:
             assert argv[2] in ('deployment/core-deployment', 'statefulset/core'), argv
+            if not self.rollout_readable:
+                return self.result(1, err='Error from server (Forbidden): deployments.apps is forbidden')
             return self.result(0) if self.core_running() else self.result(1, err='timed out waiting for the rollout')
         if argv[:2] == ['get', 'pods']:
             assert argv[4:6] == ['--field-selector', 'status.phase!=Succeeded,status.phase!=Failed'], argv
@@ -649,6 +652,15 @@ class ConvertQuorumTest(unittest.TestCase):
         code, _, err = self.run_script(cluster, '--drain-timeout', '30')
         self.assertEqual(code, 0, err)
         self.assertEqual(cluster.queues['core.events']['type'], 'quorum')
+        self.assertEqual(cluster.workloads, WORKLOADS)
+
+    def test_unreadable_core_rollout_is_reported_as_it_is(self):
+        cluster = FakeCluster()
+        cluster.rollout_readable = False
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('deployments.apps is forbidden', err)
+        self.assertTrue(all(queue['type'] == 'classic' for queue in cluster.queues.values()))
         self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_proxies_are_refused_until_ilm_runs_again(self):

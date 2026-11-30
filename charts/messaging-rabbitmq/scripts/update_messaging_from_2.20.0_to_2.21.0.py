@@ -140,8 +140,12 @@ class Cluster:
                             namespace=namespace).stdout.split()
 
     def ready(self, kind, name, timeout):
-        return not self.kubectl('rollout', 'status', f'{kind}/{name}', f'--timeout={timeout}s', check=False,
-                                namespace=self.args.ilm_namespace).returncode
+        result = self.kubectl('rollout', 'status', f'{kind}/{name}', f'--timeout={timeout}s', check=False,
+                              namespace=self.args.ilm_namespace)
+        # Only a timeout means not ready; any other failure, such as missing access, is reported as it is.
+        if result.returncode and 'timed out' not in result.stderr:
+            raise ConversionError(f'kubectl rollout status {kind}/{name} failed: {result.stderr.strip()}')
+        return not result.returncode
 
     def wait(self, what, done, timeout):
         deadline = self.clock() + timeout

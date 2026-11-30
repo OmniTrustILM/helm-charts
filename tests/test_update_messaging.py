@@ -75,6 +75,7 @@ class FakeCluster:
         self.other_brokers = {}
         self.expire_instance_queue_on_export = False
         self.expire_instance_queue_when_held = False
+        self.interrupt_on_first_scale_up = False
 
     def sleep(self, seconds):
         self.now += seconds
@@ -124,8 +125,8 @@ class FakeCluster:
                 self.terminating.add(argv[2])
             self.workloads[key] = count
             self.scaled.append((*key, count))
-            if self.interrupt_after_first_scale:
-                self.interrupt_after_first_scale = False
+            if self.interrupt_after_first_scale or (self.interrupt_on_first_scale_up and count):
+                self.interrupt_after_first_scale = self.interrupt_on_first_scale_up = False
                 raise KeyboardInterrupt
             return self.result(0)
         raise AssertionError(argv)
@@ -216,6 +217,9 @@ class FakeCluster:
                 self.queues.pop('core-0')
                 self.bindings = [b for b in self.bindings if b['destination'] != 'core-0']
             return self.result(0, json.dumps({
+                'exchanges': [{'name': name, 'vhost': '/', 'type': kind, 'durable': True, 'auto_delete': False,
+                               'internal': False, 'arguments': {}}
+                              for name, kind in (('ilm', 'direct'), ('ilm-proxy', 'topic'))],
                 'permissions': [{'user': user, 'vhost': '/', 'write': write} for user, write in
                                 (('admin', '.*'), ('core', '^ilm(-proxy)?$'), ('proxy', '^ilm-proxy$'))],
                 'queues': [{'name': name, 'vhost': '/', 'durable': True, 'auto_delete': False, 'type': q['type'],
@@ -246,8 +250,8 @@ class FakeCluster:
                     self.lost += 1
             return self.result(0)
         if command == 'update_vhost_metadata':
-            assert argv[1:] == ['/', '--default-queue-type', 'quorum'], argv
-            self.default_queue_type = 'quorum'
+            assert argv[1:3] == ['/', '--default-queue-type'] and argv[3] in ('quorum', 'classic'), argv
+            self.default_queue_type = argv[3]
             return self.result(0)
         if command == 'import_definitions':
             definitions = json.loads(stdin)
@@ -383,6 +387,36 @@ class ConvertQuorumTest(unittest.TestCase):
         cluster.broker = {'template': '1Gi', 'policy': 'Parallel', 'replicas': 1}
         self.assertEqual(self.run_script(cluster)[0], 0)
         self.assertEqual(cluster.broker, {'template': '1Gi', 'policy': 'Parallel', 'replicas': 1})
+
+    def test_rollback_restores_what_an_earlier_run_deleted(self):
+        cluster = FakeCluster()
+        before = dict(cluster.queues['core-0'])
+        bindings = list(cluster.bindings)
+        cluster.lost_delete_response = 'core-0'
+        self.assertEqual(self.run_script(cluster)[0], 1)
+        self.assertNotIn('core-0', cluster.queues)
+        cluster.message_to_core_when_held = True
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('Core processes the message', err)
+        self.assertEqual(cluster.queues['core-0'], before)
+        self.assertCountEqual(cluster.bindings, bindings)
+        self.assertEqual(cluster.default_queue_type, 'classic')
+        self.assertEqual(cluster.workloads, WORKLOADS)
+        self.assertFalse(os.path.exists(update_messaging.STATE_FILE))
+
+    def test_interrupted_resume_after_a_rollback_drains_again(self):
+        cluster = FakeCluster()
+        cluster.message_to_core_when_held = True
+        cluster.interrupt_on_first_scale_up = True
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_script(cluster)
+        with open(update_messaging.STATE_FILE) as file:
+            self.assertEqual(json.load(file)['phase'], 'pausing')
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cluster.queues['core']['type'], 'quorum')
+        self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_expired_per_pod_queue_still_allows_a_rollback(self):
         cluster = FakeCluster()

@@ -248,11 +248,19 @@ def prepare(cluster, state, classic, instance_queues):
     exported = {queue['name'] for queue in definitions.get('queues', []) if queue['vhost'] == args.vhost}
     instance_queues = [name for name in instance_queues if name in exported]
     targets = classic + instance_queues
+    bindings = bindings_to(definitions, args.vhost, targets)
+    sources = {binding['source'] for binding in bindings}
+    vhost = next((v for v in definitions.get('vhosts', []) if v['name'] == args.vhost), {})
     state = {**state, 'phase': 'converting', 'classic': classic, 'instance_queues': instance_queues,
+             # An auto-delete exchange goes with its last binding, so the sources of the bindings are kept too.
+             'exchanges': [exchange for exchange in definitions.get('exchanges', [])
+                           if exchange['vhost'] == args.vhost and exchange['name'] in sources],
+             'default_queue_type': vhost.get('default_queue_type')
+                                   or vhost.get('metadata', {}).get('default_queue_type') or 'classic',
              'originals': [queue for queue in definitions.get('queues', [])
                            if queue['vhost'] == args.vhost and queue['name'] in targets],
              'queues': quorum_definitions(definitions, args.vhost, targets),
-             'bindings': bindings_to(definitions, args.vhost, targets)}
+             'bindings': bindings}
     save_state(state)
     return state
 
@@ -304,8 +312,8 @@ def delete_classic(cluster, state):
     vhost = cluster.args.vhost
     targets = state['classic'] + state['instance_queues']
     queues = cluster.queues()
-    # Recorded deletions, not queue types, tell whether anything changed: a per-pod queue can also expire on its own.
-    prior = list(state.get('deleted', []))
+    # Until a queue is declared again as quorum, a rollback can declare every recorded deletion again as it was.
+    reversible = not any(queues.get(name, {}).get('type') == 'quorum' for name in targets)
     deleted = state.setdefault('deleted', [])
     # First the queues remote proxies publish to, Core's per-pod queues and core, which can still receive a message
     # while ILM is stopped.
@@ -325,19 +333,23 @@ def delete_classic(cluster, state):
             if result.returncode:
                 raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
             continue
-        if name in reachable and not prior and queue['type'] == 'classic' and queue['messages_ready']:
+        if name in reachable and reversible and queue['type'] == 'classic' and queue['messages_ready']:
             raise RolledBack(f'a message reached the queue {name} while ILM was stopped', list(deleted))
         raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
 
 
 def restore(cluster, state, names):
     """Declare the queues a rolled-back run already deleted again as they were, with their bindings."""
+    cluster.rabbitmqctl('update_vhost_metadata', cluster.args.vhost, '--default-queue-type',
+                        state['default_queue_type'])
     if not names:
         return
     cluster.rabbitmqctl('import_definitions', stdin=json.dumps({
-        'queues': [queue for queue in state['originals'] if queue['name'] in names],
-        'bindings': [binding for binding in state['bindings'] if binding['destination'] in names]}))
+        'exchanges': state['exchanges'],
+        'queues': [queue for queue in state['originals'] if queue['name'] in names]}))
     cluster.wait('the restored queues', lambda: all(name in cluster.queues() for name in names), 120)
+    cluster.rabbitmqctl('import_definitions', stdin=json.dumps({
+        'bindings': [binding for binding in state['bindings'] if binding['destination'] in names]}))
 
 
 def complete(cluster, state):
@@ -351,7 +363,8 @@ def complete(cluster, state):
         queues = cluster.queues()
         return all(queues.get(name, {}).get('type') == 'quorum' for name in targets)
     cluster.wait('the quorum queues', converted, 120)
-    cluster.rabbitmqctl('import_definitions', stdin=json.dumps({'bindings': state['bindings']}))
+    cluster.rabbitmqctl('import_definitions', stdin=json.dumps({'exchanges': state['exchanges'],
+                                                                'bindings': state['bindings']}))
 
     def restored():
         live = bindings_to(cluster.definitions(), vhost, targets)
@@ -499,6 +512,8 @@ def main(argv=None, cluster_factory=Cluster):
     except RolledBack as error:
         restore(cluster, state, error.deleted)
         release(cluster)
+        # Back to pausing before anything starts, so that an interrupted resume is followed by a new drain.
+        save_state({'identity': state['identity'], 'phase': 'pausing', 'workloads': state['workloads']})
         resume(cluster, state['workloads'])
         os.remove(STATE_FILE)
         print(f'Error: {error}. Nothing was converted; ILM runs again and Core processes the message. Run this '

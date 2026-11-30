@@ -198,8 +198,8 @@ class FakeCluster:
             assert argv[1:] == ['-p', '/', '--formatter', 'json'], argv
             return self.result(0, json.dumps([{'name': self.policy}] if self.policy else []))
         if command == 'set_policy':
-            assert argv[1:9] == ['-p', '/', '--apply-to', 'exchanges', '--priority', '1000', 'ilm-conversion',
-                                 '^(ilm|ilm\\-proxy)$'], argv
+            assert argv[1:8] == ['-p', '/', '--apply-to', 'exchanges', '--priority', '1000', 'ilm-conversion'], argv
+            assert argv[8] in ('^(ilm|ilm\\-proxy)$', '^(ilm|ilm\\-proxy|replies)$'), argv
             self.policy = json.loads(argv[9])['alternate-exchange']
             if self.message_to_core_when_held:
                 # A remote proxy's reply that reaches core or a Core pod queue after the final drain check.
@@ -221,9 +221,11 @@ class FakeCluster:
                 self.queues.pop('core-0')
                 self.bindings = [b for b in self.bindings if b['destination'] != 'core-0']
             return self.result(0, json.dumps({
+                'vhosts': [{'name': '/', 'metadata': {'default_queue_type': self.default_queue_type}}],
                 'exchanges': [{'name': name, 'vhost': '/', 'type': kind, 'durable': True, 'auto_delete': False,
                                'internal': False, 'arguments': {}}
-                              for name, kind in (('ilm', 'direct'), ('ilm-proxy', 'topic'))],
+                              for name, kind in (('ilm', 'direct'), ('ilm-proxy', 'topic'))]
+                + list(self.exchanges.values()),
                 'permissions': [{'user': user, 'vhost': '/', 'write': write} for user, write in
                                 (('admin', '.*'), ('core', '^ilm(-proxy)?$'), ('proxy', '^ilm-proxy$'))],
                 'queues': [{'name': name, 'vhost': '/', 'durable': True, 'auto_delete': False, 'type': q['type'],
@@ -269,7 +271,7 @@ class FakeCluster:
                 self.queues.setdefault(queue['name'], {'type': queue['arguments']['x-queue-type'], 'arguments': arguments,
                                                        'ready': 0, 'unacked': 0})
             for item in definitions.get('bindings', []):
-                if item['destination'] not in self.queues:
+                if item['destination'] not in self.queues or item['source'] not in {'ilm', 'ilm-proxy', *self.exchanges}:
                     return self.result(69, err='resources_missing')
                 if item not in self.bindings:
                     self.bindings.append(item)
@@ -449,6 +451,33 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(cluster.queues['core-0'], before)
         self.assertCountEqual(cluster.bindings, bindings)
         self.assertEqual(cluster.workloads, WORKLOADS)
+
+    @staticmethod
+    def with_auto_delete_source(cluster):
+        # An auto-delete exchange whose only binding goes to core-0: deleting core-0 deletes the exchange too.
+        cluster.exchanges['replies'] = {'name': 'replies', 'vhost': '/', 'type': 'fanout', 'durable': True,
+                                        'auto_delete': True, 'internal': False, 'arguments': {}}
+        cluster.bindings.append(binding('replies', 'core-0', ''))
+        return cluster
+
+    def test_conversion_restores_an_auto_delete_source_exchange(self):
+        cluster = self.with_auto_delete_source(FakeCluster())
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 0, err)
+        self.assertIn('replies', cluster.exchanges)
+        self.assertIn(binding('replies', 'core-0', ''), cluster.bindings)
+
+    def test_rollback_restores_exchanges_and_the_original_default_queue_type(self):
+        cluster = self.with_auto_delete_source(FakeCluster())
+        cluster.default_queue_type = 'quorum'
+        bindings = list(cluster.bindings)
+        cluster.message_to_core_when_held = True
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('Core processes the message', err)
+        self.assertIn('replies', cluster.exchanges)
+        self.assertCountEqual(cluster.bindings, bindings)
+        self.assertEqual(cluster.default_queue_type, 'quorum')
 
     def test_expired_per_pod_queue_still_allows_a_rollback(self):
         cluster = FakeCluster()

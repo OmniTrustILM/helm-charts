@@ -76,6 +76,7 @@ class FakeCluster:
         self.expire_instance_queue_on_export = False
         self.expire_instance_queue_when_held = False
         self.interrupt_on_first_scale_up = False
+        self.interrupt_after_delete = None
 
     def sleep(self, seconds):
         self.now += seconds
@@ -240,6 +241,9 @@ class FakeCluster:
             # An auto-delete exchange goes with its last binding.
             self.exchanges = {exchange: spec for exchange, spec in self.exchanges.items()
                               if not spec['auto_delete'] or any(b['source'] == exchange for b in self.bindings)}
+            if name == self.interrupt_after_delete:
+                self.interrupt_after_delete = None
+                raise KeyboardInterrupt
             if name == self.lost_delete_response:
                 self.lost_delete_response = None
                 return self.result(1, err='error: lost connection to pod')
@@ -416,6 +420,22 @@ class ConvertQuorumTest(unittest.TestCase):
         code, _, err = self.run_script(cluster)
         self.assertEqual(code, 0, err)
         self.assertEqual(cluster.queues['core']['type'], 'quorum')
+        self.assertEqual(cluster.workloads, WORKLOADS)
+
+    def test_interrupted_deletion_is_still_restored_by_a_rollback(self):
+        cluster = FakeCluster()
+        before = dict(cluster.queues['core-0'])
+        bindings = list(cluster.bindings)
+        cluster.interrupt_after_delete = 'core-0'
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_script(cluster)
+        self.assertNotIn('core-0', cluster.queues)
+        cluster.message_to_core_when_held = True
+        code, _, err = self.run_script(cluster)
+        self.assertEqual(code, 1)
+        self.assertIn('Core processes the message', err)
+        self.assertEqual(cluster.queues['core-0'], before)
+        self.assertCountEqual(cluster.bindings, bindings)
         self.assertEqual(cluster.workloads, WORKLOADS)
 
     def test_expired_per_pod_queue_still_allows_a_rollback(self):

@@ -321,6 +321,11 @@ def delete_classic(cluster, state):
     for name in reachable + [name for name in targets if name not in reachable]:
         if queues.get(name, {}).get('type') != 'classic':
             continue
+        # Recorded before the deletion, so that an interruption cannot hide it from a rollback. Declaring a queue
+        # that still exists again changes nothing.
+        if name not in deleted:
+            deleted.append(name)
+            save_state(state)
         drained = () if name in LATEST_ONLY else ('--if-empty',)
         result = cluster.rabbitmqctl('delete_queue', '-p', vhost, *drained, name, check=False)
         if 'No such queue' in result.stderr:
@@ -328,8 +333,6 @@ def delete_classic(cluster, state):
         queue = cluster.queues().get(name)
         # A lost response can hide a deletion that happened, so the broker decides.
         if not result.returncode or queue is None:
-            deleted.append(name)
-            save_state(state)
             if result.returncode:
                 raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
             continue

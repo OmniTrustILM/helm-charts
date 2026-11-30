@@ -28,10 +28,10 @@
 # without its pods; helm upgrade creates it again. Run helm upgrade right after the script.
 #
 # When a queue does not empty within --drain-timeout, any step before the first deletion fails, or a message reaches
-# any of the queues being converted after the last check, the script resumes the components and changes nothing; run it again. When a
-# later step fails, or the script is interrupted, the components stay stopped; fix the cause and run the script again
-# in the same directory: it continues from the state file, which records the original replica counts before the first
-# scale-down. Queues that are already quorum queues are left alone.
+# any of the queues being converted after the last check, the script resumes the components and changes nothing; run
+# it again. When a later step fails, or the script is interrupted, the components stay stopped; fix the cause and run
+# the script again in the same directory: it continues from the state file, which records the original replica counts
+# before the first scale-down. Queues that are already quorum queues are left alone.
 #
 # The script needs kubectl access to the release namespace and was tested on RabbitMQ 4.2.0.
 

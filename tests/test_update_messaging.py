@@ -325,6 +325,13 @@ class ConvertQuorumTest(unittest.TestCase):
         self.assertEqual(cluster.claims['data-messaging-statefulset-0']['size'], '5Gi')
         self.assertIsNone(cluster.broker)
 
+    def test_current_statefulset_keeping_100mi_is_left_alone(self):
+        cluster = FakeCluster()
+        cluster.broker['policy'] = 'Parallel'
+        self.assertEqual(self.run_script(cluster)[0], 0)
+        self.assertEqual(cluster.broker, {'template': '100Mi', 'policy': 'Parallel', 'replicas': 1})
+        self.assertEqual(cluster.claims['data-messaging-statefulset-0']['size'], '1Gi')
+
     def test_current_statefulset_is_left_alone(self):
         cluster = FakeCluster()
         cluster.broker = {'template': '1Gi', 'policy': 'Parallel', 'replicas': 1}
@@ -354,11 +361,16 @@ class ConvertQuorumTest(unittest.TestCase):
 
     def test_message_reaching_core_rolls_back(self):
         cluster = FakeCluster()
+        before = {name: dict(queue) for name, queue in cluster.queues.items()}
+        bindings = list(cluster.bindings)
         cluster.message_to_core_when_held = True
         code, _, err = self.run_script(cluster)
         self.assertEqual(code, 1)
         self.assertIn('Core processes the message', err)
         self.assertEqual(cluster.queues['core']['ready'], 1)
+        # core-0 was deleted before core was refused; the rollback declares it again as it was, with its binding.
+        self.assertEqual(cluster.queues['core-0'], before['core-0'])
+        self.assertCountEqual(cluster.bindings, bindings)
         self.assertTrue(all(q['type'] == 'classic' for name, q in cluster.queues.items()))
         self.assertNotIn('ilm-conversion', cluster.queues)
         self.assertIsNone(cluster.policy)

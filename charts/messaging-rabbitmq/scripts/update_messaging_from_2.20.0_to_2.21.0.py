@@ -72,7 +72,9 @@ class ConversionError(Exception):
 
 
 class RolledBack(ConversionError):
-    pass
+    def __init__(self, message, deleted):
+        super().__init__(message)
+        self.deleted = deleted
 
 
 class Cluster:
@@ -244,6 +246,8 @@ def prepare(cluster, state, classic, instance_queues):
     print(f'Saved the broker definitions, which include password hashes, to {backup}')
     targets = classic + instance_queues
     state = {**state, 'phase': 'converting', 'classic': classic, 'instance_queues': instance_queues,
+             'originals': [queue for queue in definitions.get('queues', [])
+                           if queue['vhost'] == args.vhost and queue['name'] in targets],
              'queues': quorum_definitions(definitions, args.vhost, targets),
              'bindings': bindings_to(definitions, args.vhost, targets)}
     save_state(state)
@@ -301,19 +305,33 @@ def delete_classic(cluster, state):
     # First the queues remote proxies publish to, Core's per-pod queues and core, which can still receive a message
     # while ILM is stopped.
     reachable = [name for name in state['instance_queues'] + ['core'] if name in targets]
+    deleted = []
     for name in reachable + [name for name in targets if name not in reachable]:
         if queues.get(name, {}).get('type') != 'classic':
             continue
         drained = () if name in LATEST_ONLY else ('--if-empty',)
         result = cluster.rabbitmqctl('delete_queue', '-p', vhost, *drained, name, check=False)
         # A per-pod queue can expire on its own while Core is stopped.
-        if not result.returncode or 'No such queue' in result.stderr:
+        if not result.returncode:
+            deleted.append(name)
+            continue
+        if 'No such queue' in result.stderr:
             continue
         # Roll back only when the queue is still there with a message: a lost response can hide a done deletion.
         queue = cluster.queues().get(name, {})
         if name in reachable and untouched and queue.get('type') == 'classic' and queue.get('messages_ready'):
-            raise RolledBack(f'a message reached the queue {name} while ILM was stopped')
+            raise RolledBack(f'a message reached the queue {name} while ILM was stopped', deleted)
         raise ConversionError(f'deleting queue {name} failed: {result.stderr.strip()}')
+
+
+def restore(cluster, state, names):
+    """Declare the queues a rolled-back run already deleted again as they were, with their bindings."""
+    if not names:
+        return
+    cluster.rabbitmqctl('import_definitions', stdin=json.dumps({
+        'queues': [queue for queue in state['originals'] if queue['name'] in names],
+        'bindings': [binding for binding in state['bindings'] if binding['destination'] in names]}))
+    cluster.wait('the restored queues', lambda: all(name in cluster.queues() for name in names), 120)
 
 
 def complete(cluster, state):
@@ -367,7 +385,8 @@ def prepare_statefulset(cluster):
     policy, _, size = found.stdout.partition(' ')
     if size == OLD_VOLUME_SIZE:
         grow_volumes(cluster)
-    elif policy == POD_MANAGEMENT_POLICY:
+    # Every StatefulSet of an earlier chart starts its pods in order; one that starts them in parallel is current.
+    if policy == POD_MANAGEMENT_POLICY:
         return
     cluster.kubectl('delete', 'statefulset', BROKER, '--cascade=orphan')
     print(f'Deleted statefulset/{BROKER} and kept its pods, so that helm upgrade can create it with its new start '
@@ -454,6 +473,7 @@ def main(argv=None, cluster_factory=Cluster):
     try:
         complete(cluster, state)
     except RolledBack as error:
+        restore(cluster, state, error.deleted)
         release(cluster)
         resume(cluster, state['workloads'])
         os.remove(STATE_FILE)

@@ -421,6 +421,64 @@ messaging-secret
 {{- end -}}
 {{- end -}}
 
+{{/* The dialect of an external broker: "rabbitmq" (the default) or "servicebus". The bundled broker is RabbitMQ. */}}
+{{- define "ilm.messaging.brokerType" -}}
+{{- $type := "rabbitmq" -}}
+{{- if pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
+{{- $type = pluck "brokerType" .Values.global.messaging.external .Values.messaging.external | compact | first | default "rabbitmq" -}}
+{{- end -}}
+{{- if not (has $type (list "rabbitmq" "servicebus")) -}}
+{{- fail (printf "global.messaging.external.brokerType (or messaging.external.brokerType) must be rabbitmq or servicebus, got: %s" $type) -}}
+{{- end -}}
+{{- $type -}}
+{{- end -}}
+
+{{/*
+Whether Core and the scheduler authenticate to an external Service Bus with Entra ID rather than with the broker
+credentials. Returns "true" or "".
+*/}}
+{{- define "ilm.messaging.entraId" -}}
+{{- $authentication := "credentials" -}}
+{{- if pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
+{{- $authentication = pluck "authentication" .Values.global.messaging.external .Values.messaging.external | compact | first | default "credentials" -}}
+{{- end -}}
+{{- if not (has $authentication (list "credentials" "entraId")) -}}
+{{- fail (printf "global.messaging.external.authentication (or messaging.external.authentication) must be credentials or entraId, got: %s" $authentication) -}}
+{{- end -}}
+{{- if eq $authentication "entraId" -}}
+{{- if ne (include "ilm.messaging.brokerType" .) "servicebus" -}}
+{{- fail "global.messaging.external.authentication: entraId requires global.messaging.external.brokerType: servicebus" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+BROKER_TYPE and BROKER_URL for an external Service Bus. A variable that additionalEnv already sets is left to it, so a
+custom broker URL keeps working and no variable is rendered twice.
+*/}}
+{{- define "ilm.messaging.serviceBusEnv" -}}
+{{- if eq (include "ilm.messaging.brokerType" .) "servicebus" -}}
+{{- $host := pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
+{{- $port := pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first -}}
+{{- if not (and $host $port) -}}
+{{- fail "global.messaging.external.host and global.messaging.external.amqp.port are required when the broker type is servicebus" -}}
+{{- end -}}
+{{- $names := list -}}
+{{- range concat (.Values.global.additionalEnv.variables | default list) (.Values.additionalEnv.variables | default list) -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- if not (has "BROKER_TYPE" $names) }}
+- name: BROKER_TYPE
+  value: "SERVICEBUS"
+{{- end }}
+{{- if not (has "BROKER_URL" $names) }}
+- name: BROKER_URL
+  value: {{ printf "amqps://%s:%v" $host $port | quote }}
+{{- end }}
+{{- end -}}
+{{- end -}}
+
 {{/* Whether the MCP server is installed (global.mcp.enabled). Returns "true" or "". */}}
 {{- define "ilm.mcp.enabled" -}}
 {{- if .Values.global.mcp.enabled -}}true{{- end -}}

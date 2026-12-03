@@ -120,6 +120,12 @@ No action is required: ILM works with classic queues. To let ILM's queues surviv
 
 No action is required. Queue types exist only in RabbitMQ.
 
+### Azure Service Bus with Entra ID
+
+Two values now describe an external Azure Service Bus: `global.messaging.external.brokerType: servicebus`, which sets `BROKER_TYPE` and `BROKER_URL` on Core and the scheduler, and `global.messaging.external.authentication: entraId`, with which the chart no longer requires the messaging usernames and passwords. See [Azure Service Bus](./configurable-parameters.md#azure-service-bus).
+
+No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep takes precedence over the chart's. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to `global.additionalEnv`, and then remove the messaging usernames and passwords.
+
 ## To 2.20.0-1
 
 When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.

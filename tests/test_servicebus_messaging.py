@@ -153,6 +153,15 @@ class ServiceBusMessaging(unittest.TestCase):
             for name in CREDENTIAL_ENV:
                 self.assertIn(name, env, deployment)
 
+    def test_umbrella_rejects_scheduler_local_service_bus_settings(self):
+        # Core reads only the global values, so a scheduler-only setting would split the two.
+        for key, value in (('brokerType', 'servicebus'), ('authentication', 'entraId')):
+            with self.subTest(key=key):
+                values = external_values(brokerType='servicebus')
+                values['schedulerService'] = {'messaging': {'external': {key: value}}}
+                with self.assertRaisesRegex(AssertionError, f'global.messaging.external.{key}'):
+                    render('ilm', values)
+
     def test_standalone_scheduler_with_entra_id(self):
         values = synthetic_values('scheduler-service')
         values['messaging'] = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': 5671},

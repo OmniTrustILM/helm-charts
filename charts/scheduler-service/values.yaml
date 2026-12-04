@@ -251,9 +251,9 @@ messaging:
   local: false
   external:
     enabled: false
-    # As global.messaging.external.brokerType, for this chart only.
+    # As global.messaging.external.brokerType, for the chart used on its own; inside the ilm chart, set the global value.
     brokerType: ""
-    # As global.messaging.external.authentication, for the scheduler only.
+    # As global.messaging.external.authentication, for the chart used on its own; inside the ilm chart, set the global value.
     authentication: ""
     host: ""
     amqp:

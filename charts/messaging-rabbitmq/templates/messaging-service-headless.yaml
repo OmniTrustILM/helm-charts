@@ -6,6 +6,8 @@ metadata:
     {{- include "messaging-rabbitmq.labels" . | nindent 4 }}
 spec:
   clusterIP: None
+  # Starting nodes have to find each other before any of them is ready.
+  publishNotReadyAddresses: true
   ports:
     - name: epmd
       port: {{ .Values.service.headless.epmd.port }}

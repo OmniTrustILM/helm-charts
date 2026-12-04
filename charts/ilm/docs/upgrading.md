@@ -43,7 +43,82 @@ Core restarts by itself when managed MCP is switched on or off, and registers th
 A realm that holds the `mcp-cimd` client profile or policy fails every sign-in with HTTP 500 while Keycloak lacks the `cimd` feature, ILM's own sign-in included. Before moving the bundled Keycloak to an image without `cimd`, run `mcp_realm.py cleanup`, or set `global.mcp.cimd.enabled: false` and run `mcp_realm.py enable --no-cimd`.
 :::
 
-Kong's MCP route removes the client certificate header named in `auth.header.certificate`. Kong applies a changed name only at its next restart, because its pod does not see this value: restart `api-gateway-deployment` after changing it.
+Kong's MCP route removes the client certificate header named in `auth.header.certificate`. Kong applies a changed name only at its next restart. Set the name as `global.auth.header.certificate`, which the gateway sees, and Kong restarts by itself. A name set only as `auth.header.certificate` is not visible to its pod: restart `api-gateway-deployment` after changing it.
+
+## To 2.21.0
+
+:::warning[Before upgrading]
+With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
+:::
+
+### Quorum queues
+
+ILM's twelve queues are now [quorum queues](https://www.rabbitmq.com/docs/quorum-queues), and quorum is the default queue type of the platform virtual host, so the queues that provisioning creates for proxies and Core instances are quorum queues too. A quorum queue keeps its messages on several broker nodes: with three or more broker nodes (`messagingService.replicaCount`), each queue grows to three members as the nodes join, and then survives losing one node. Before maintenance on a broker node, check that it can be stopped with `rabbitmq-queues check_if_node_is_quorum_critical`. Quorum queues also work on a single node. ILM's twelve queues have no delivery limit, so, as with classic queues, a message that keeps failing is delivered again rather than dropped. The queues that provisioning creates for proxies and Core instances have RabbitMQ's default limit of 20 deliveries.
+
+The broker volume (`persistence.size`) now defaults to 1Gi, which leaves room for message backlogs and RabbitMQ's free disk limit. The broker rolls its quorum write-ahead log over at 32 MiB, so that a volume that keeps 100Mi still works while its queues are drained.
+
+The bundled broker now forms a cluster when it runs more than one node; before 2.21.0, additional nodes started but never joined the first one. Its node count is `messagingService.replicaCount` (default 1) and no longer follows `global.replicaCount`, so Core can run more replicas than the broker has nodes. A broker that ran several nodes only through `global.replicaCount` runs one node after the upgrade unless `messagingService.replicaCount` is set; since those nodes never clustered, set it to 3 or 5 when you want a clustered broker. Run one, three or five nodes: with two, the queues stop when either node does. A node counts as ready once it accepts AMQP connections, and a stopping node waits, for up to its grace period `messagingService.terminationGracePeriodSeconds` (default 600) less a minute for its shutdown, until every quorum queue keeps its majority without it, so a rolling update restarts one node at a time. The nodes find each other through the DNS domain of the Kubernetes cluster; if it is not `cluster.local`, set `messagingService.clustering.domain`. Reducing the number of nodes later needs manual steps for each node that leaves; see [Clustering](https://www.rabbitmq.com/docs/clustering) in the RabbitMQ documentation.
+
+A fresh installation needs no action.
+
+#### Bundled RabbitMQ
+
+An existing broker keeps its classic queues after `helm upgrade`: RabbitMQ skips queues that already exist when it loads the new definitions, and cannot change a queue's type in place. The broker's StatefulSet now starts its nodes in parallel, so that they can form the cluster again after a full restart, and has a 1Gi volume template. A StatefulSet cannot change either, so `helm upgrade` fails on the old one. Prepare the broker before upgrading:
+
+1. Back up the platform as before every upgrade.
+2. Run [`update_messaging_from_2.20.0_to_2.21.0.py`](https://github.com/OmniTrustILM/helm-charts/tree/main/charts/messaging-rabbitmq/scripts/update_messaging_from_2.20.0_to_2.21.0.py) with `kubectl` access to the release namespace. It needs Python 3.8 or later and nothing else, and also works for an installation of 2.19.0.
+
+   ```bash
+   python3 update_messaging_from_2.20.0_to_2.21.0.py --namespace <namespace>
+   ```
+
+3. Run `helm upgrade` right away.
+
+If Argo CD or another tool syncs the release, turn its automatic sync off before running the script, so that it does not start the stopped components or bring back the old StatefulSet, and turn it on again with the new chart version afterwards.
+
+The script stops the API gateway and the scheduler, waits until Core has emptied ILM's queues and the remote proxies their own queues, refuses what the enrolled proxies publish, stops provisioning and Core, and waits until no other client that may publish to the `ilm` exchange is connected. The proxies stay connected and keep reading their own queues; their health checks and any other message they send fail until ILM runs again, so no proxy needs to be stopped. Stop any other client that publishes to the `ilm` exchange with the broker credentials, or the script stops and names its broker user. It then creates ILM's queues, Core's per-pod queues and the enrolled proxies' queues again as quorum queues, restores their bindings, among them the ones that connect enrolled proxies, and starts the components again. A proxy's queue empties only while the proxy is connected; the script names any queue that does not empty, and changes nothing. While it works, anything the broker cannot route, such as a reply from a remote proxy, waits in a queue `ilm-conversion.<exchange>` instead of being dropped; the broker then returns those messages to their queues, which can take a few minutes, and the script deletes the hold queue, or keeps it with any message that nothing routes. The latest-only queues `time-quality.config` and `time-quality.config-request` lose their one message, which Core publishes again when it starts. The time-quality monitor runs in the Core pod and stops with it. Finally, it grows the broker volumes to 1Gi where their StorageClass allows volume expansion, and deletes the broker's StatefulSet without its pods, so that `helm upgrade` can create it with the new start order and template. The broker keeps its node name and data.
+
+The script saves the broker's definitions to a local file first; the file contains the broker users' password hashes, so store it like a credential. If a queue does not empty within ten minutes (`--drain-timeout`), or a message reaches any of the queues being converted after the last check, the script starts the components again and changes nothing; run it again. If a later step fails or the script is interrupted, the components stay stopped: fix the cause and run the script again in the same directory to finish. Pass `--vhost` when the platform's virtual host (`global.messaging.virtualHost`) is not `/`, `--exchange` and `--proxy-exchange` when the broker's exchanges are not `ilm` and `ilm-proxy`, for example on a deployment that kept the pre-2.19.0 names `czertainly` and `czertainly-proxy` (the proxy exchange is `provisioningRabbitMq.bootstrap.proxy.exchange`), and `--ilm-namespace` when the broker runs in another namespace than ILM.
+
+A broker without persistence (`persistence.enabled: false`) loses the queues and bindings that provisioning created, for proxies among them, whenever it restarts, and so also during this upgrade.
+
+With `global.messaging.existingSecret`, the broker loads its definitions from your Secret, which this chart version does not change. After the conversion, convert the `messaging.definitions.json` your Secret holds, so that a rebuilt broker creates quorum queues too:
+
+```bash
+(umask 077
+ kubectl get secret <your-secret> --namespace <namespace> -o jsonpath='{.data.messaging\.definitions\.json}' \
+  | base64 -d \
+  | jq '.vhosts |= map(.metadata.default_queue_type = "quorum")
+        | .queues |= map(.arguments += {"x-queue-type": "quorum", "x-delivery-limit": -1})' \
+  > definitions.json)
+```
+
+Store `definitions.json` as the `messaging.definitions.json` key of your Secret with the tool that manages it, then delete the file: it contains the broker users' passwords.
+
+##### Separate broker nodes
+
+Before 2.21.0, broker nodes beyond the first did not join it. Under RabbitMQ 4 they never finished starting, but a node that did start ran as a broker of its own, and clients may have used it. The script then stops before changing anything and names those pods. For each of them, check its queues:
+
+```bash
+kubectl exec <pod> --namespace <namespace> -c rabbitmq -- rabbitmqctl list_queues -p <vhost> name messages
+```
+
+When a queue there holds messages, let Core consume them or move them to the same queue on `messaging-statefulset-0`, for example with the [Shovel](https://www.rabbitmq.com/docs/shovel) plugin. When the queues of all those pods are empty, scale the broker down to its first node, so that the old StatefulSet does not start the others again, and delete the volumes of every node beyond the first:
+
+```bash
+kubectl scale statefulset messaging-statefulset --replicas=1 --namespace <namespace>
+kubectl delete pvc data-messaging-statefulset-<n> --namespace <namespace>
+```
+
+Then run the script again. Before `helm upgrade`, set `messagingService.replicaCount` to the number of nodes you want (3 or 5); `helm upgrade` starts the other nodes again with empty volumes, and they join the cluster.
+
+#### External RabbitMQ
+
+No action is required: ILM works with classic queues. To let ILM's queues survive the loss of a node on a clustered broker, convert them in a maintenance window, following the steps for an external broker in the [ILM operator's upgrade guide](https://github.com/OmniTrustILM/operator/blob/main/docs/site/upgrading.md#external-rabbitmq-convert-to-quorum-queues), which apply to a Helm installation as well; that section arrives with 2.21.0. Pause the API gateway, the scheduler, provisioning and Core with `kubectl scale`, and scale them back to their previous replica counts afterwards; the time-quality monitor runs in the Core pod and stops with Core.
+
+#### Azure Service Bus
+
+No action is required. Queue types exist only in RabbitMQ.
 
 ## To 2.20.0-1
 

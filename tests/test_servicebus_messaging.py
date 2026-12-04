@@ -130,6 +130,20 @@ class ServiceBusMessaging(unittest.TestCase):
         self.assert_service_bus_env(container_env(objects, 'core'), url='amqps://other:5671')
         self.assert_service_bus_env(container_env(objects, 'scheduler-service'))
 
+    def test_global_and_component_additional_env_render_together(self):
+        # The documented Entra ID layout: a shared failover URL plus each component's own identity.
+        custom = 'failover:(amqps://ns.servicebus.windows.net:5671)?failover.maxReconnectAttempts=20'
+        values = entra_values()
+        values['global']['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': custom}]}
+        values['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID', 'value': 'core'}]}
+        values['schedulerService'] = {'additionalEnv': {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID',
+                                                                       'value': 'scheduler'}]}}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            self.assert_service_bus_env(env, url=custom)
+            self.assertEqual(env['BROKER_AZURE_CLIENT_ID']['value'], deployment.split('-')[0])
+
     def test_additional_env_name_is_compared_as_rendered(self):
         # The additionalEnv renderer applies tpl to names too.
         values = external_values(brokerType='servicebus')

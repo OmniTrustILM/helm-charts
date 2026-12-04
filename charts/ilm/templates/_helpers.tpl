@@ -469,7 +469,7 @@ it, so a custom broker URL keeps working and no variable is rendered twice.
 {{- end -}}
 {{- $names := list -}}
 {{- range concat (.Values.global.additionalEnv.variables | default list) (.Values.additionalEnv.variables | default list) -}}
-{{- $names = append $names .name -}}
+{{- $names = append $names (tpl (toString (.name | default "")) $) -}}
 {{- end -}}
 {{- if not (has "BROKER_TYPE" $names) }}
 - name: BROKER_TYPE

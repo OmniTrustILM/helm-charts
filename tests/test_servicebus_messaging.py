@@ -126,6 +126,15 @@ class ServiceBusMessaging(unittest.TestCase):
         self.assert_service_bus_env(container_env(objects, 'core'), url='amqps://other:5671')
         self.assert_service_bus_env(container_env(objects, 'scheduler-service'))
 
+    def test_additional_env_name_is_compared_as_rendered(self):
+        # The additionalEnv renderer applies tpl to names too.
+        values = external_values(brokerType='servicebus')
+        values['global']['additionalEnv'] = {'variables': [
+            {'name': '{{ printf "BROKER_%s" "URL" }}', 'value': 'amqps://other:5671'}]}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            self.assert_service_bus_env(container_env(objects, deployment), url='amqps://other:5671')
+
     def test_bundled_provisioning_requires_rabbitmq(self):
         values = external_values(brokerType='servicebus')
         values['provisioningRabbitMq'] = {'enabled': True}

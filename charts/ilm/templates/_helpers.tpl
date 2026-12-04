@@ -421,29 +421,32 @@ messaging-secret
 {{- end -}}
 {{- end -}}
 
-{{/* The dialect of an external broker: "rabbitmq" (the default) or "servicebus". The bundled broker is RabbitMQ. */}}
+{{/*
+The dialect of an external broker: "rabbitmq" (the default) or "servicebus". The bundled broker is RabbitMQ. It is read
+from global values only, as the scheduler subchart sees only those.
+*/}}
 {{- define "ilm.messaging.brokerType" -}}
 {{- $type := "rabbitmq" -}}
 {{- if pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
-{{- $type = pluck "brokerType" .Values.global.messaging.external .Values.messaging.external | compact | first | default "rabbitmq" -}}
+{{- $type = .Values.global.messaging.external.brokerType | default "rabbitmq" -}}
 {{- end -}}
 {{- if not (has $type (list "rabbitmq" "servicebus")) -}}
-{{- fail (printf "global.messaging.external.brokerType (or messaging.external.brokerType) must be rabbitmq or servicebus, got: %s" $type) -}}
+{{- fail (printf "global.messaging.external.brokerType must be rabbitmq or servicebus, got: %s" $type) -}}
 {{- end -}}
 {{- $type -}}
 {{- end -}}
 
 {{/*
 Whether Core and the scheduler authenticate to an external Service Bus with Entra ID rather than with the broker
-credentials. Returns "true" or "".
+credentials, from global values only like the broker type. Returns "true" or "".
 */}}
 {{- define "ilm.messaging.entraId" -}}
 {{- $authentication := "credentials" -}}
 {{- if pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
-{{- $authentication = pluck "authentication" .Values.global.messaging.external .Values.messaging.external | compact | first | default "credentials" -}}
+{{- $authentication = .Values.global.messaging.external.authentication | default "credentials" -}}
 {{- end -}}
 {{- if not (has $authentication (list "credentials" "entraId")) -}}
-{{- fail (printf "global.messaging.external.authentication (or messaging.external.authentication) must be credentials or entraId, got: %s" $authentication) -}}
+{{- fail (printf "global.messaging.external.authentication must be credentials or entraId, got: %s" $authentication) -}}
 {{- end -}}
 {{- if eq $authentication "entraId" -}}
 {{- if ne (include "ilm.messaging.brokerType" .) "servicebus" -}}
@@ -454,8 +457,8 @@ true
 {{- end -}}
 
 {{/*
-BROKER_TYPE and BROKER_URL for an external Service Bus. A variable that additionalEnv already sets is left to it, so a
-custom broker URL keeps working and no variable is rendered twice.
+BROKER_TYPE and BROKER_URL for an external Service Bus. A variable that additionalEnv.variables already sets is left to
+it, so a custom broker URL keeps working and no variable is rendered twice.
 */}}
 {{- define "ilm.messaging.serviceBusEnv" -}}
 {{- if eq (include "ilm.messaging.brokerType" .) "servicebus" -}}

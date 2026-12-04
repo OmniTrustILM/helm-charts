@@ -1,5 +1,4 @@
 """An external Azure Service Bus broker, with SAS credentials or with Entra ID."""
-import copy
 import unittest
 
 from helm_render import object_by_name, render, synthetic_values
@@ -111,7 +110,7 @@ class ServiceBusMessaging(unittest.TestCase):
             render('ilm', values)
 
     def test_additional_env_wins_over_rendered_type_and_url(self):
-        # SaaS sets both variables through global.additionalEnv.
+        # A deployment may already set both through global.additionalEnv, e.g. with a failover URL.
         custom = 'failover:(amqps://custom.servicebus.windows.net:5671)?failover.maxReconnectAttempts=5'
         values = external_values(brokerType='servicebus')
         values['global']['additionalEnv'] = {'variables': [{'name': 'BROKER_TYPE', 'value': 'SERVICEBUS'},
@@ -141,6 +140,18 @@ class ServiceBusMessaging(unittest.TestCase):
             self.assertIn(name, env)
         for name in SERVICE_BUS_ENV:
             self.assertNotIn(name, env)
+
+    def test_umbrella_reads_the_service_bus_settings_from_global_only(self):
+        # The scheduler subchart sees only global values, so a Core-only setting would split the two.
+        values = external_values()
+        values['messaging'] = {'external': {'brokerType': 'servicebus', 'authentication': 'entraId'}}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in SERVICE_BUS_ENV:
+                self.assertNotIn(name, env, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertIn(name, env, deployment)
 
     def test_standalone_scheduler_with_entra_id(self):
         values = synthetic_values('scheduler-service')

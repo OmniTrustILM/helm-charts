@@ -41,8 +41,9 @@ global:
       enabled: false
       # Dialect of the external broker: rabbitmq or servicebus (Azure Service Bus). Empty means rabbitmq.
       brokerType: ""
-      # How Core and the scheduler authenticate to an external Service Bus: credentials (the SAS key name and key as
-      # the messaging username and password) or entraId (Entra ID, set up through additionalEnv). Empty means credentials.
+      # How the scheduler (and Core, in the ilm chart) authenticates to an external Service Bus: credentials (the SAS
+      # key name and key as the messaging username and password) or entraId (Entra ID, set up through additionalEnv).
+      # Empty means credentials.
       authentication: ""
       host: ""
       amqp:
@@ -250,12 +251,9 @@ messaging:
   local: false
   external:
     enabled: false
-    # Dialect of the external broker: rabbitmq or servicebus (Azure Service Bus). Empty means rabbitmq;
-    # settable also via global.messaging.external.brokerType.
+    # As global.messaging.external.brokerType, for this chart only.
     brokerType: ""
-    # How Core and the scheduler authenticate to an external Service Bus: credentials (the SAS key name and key as
-    # the messaging username and password) or entraId (Entra ID, set up through additionalEnv). Empty means credentials;
-    # settable also via global.messaging.external.authentication.
+    # As global.messaging.external.authentication, for the scheduler only.
     authentication: ""
     host: ""
     amqp:

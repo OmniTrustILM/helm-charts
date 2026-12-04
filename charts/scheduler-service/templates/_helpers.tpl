@@ -204,8 +204,8 @@ true
 {{- end -}}
 
 {{/*
-BROKER_TYPE and BROKER_URL for an external Service Bus. A variable that additionalEnv already sets is left to it, so a
-custom broker URL keeps working and no variable is rendered twice.
+BROKER_TYPE and BROKER_URL for an external Service Bus. A variable that additionalEnv.variables already sets is left to
+it, so a custom broker URL keeps working and no variable is rendered twice.
 */}}
 {{- define "scheduler-service.messaging.serviceBusEnv" -}}
 {{- if eq (include "scheduler-service.messaging.brokerType" .) "servicebus" -}}

@@ -124,7 +124,7 @@ No action is required. Queue types exist only in RabbitMQ.
 
 Two values now describe an external Azure Service Bus: `global.messaging.external.brokerType: servicebus`, which sets `BROKER_TYPE` and `BROKER_URL` on Core and the scheduler, and `global.messaging.external.authentication: entraId`, with which the chart no longer requires the messaging usernames and passwords. See [Azure Service Bus](./configurable-parameters.md#azure-service-bus).
 
-No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep takes precedence over the chart's. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to `global.additionalEnv`, and then remove the messaging usernames and passwords.
+No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and then remove the messaging usernames and passwords.
 
 ## To 2.20.0-1
 

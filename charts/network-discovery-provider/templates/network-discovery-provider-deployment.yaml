@@ -19,11 +19,12 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ $replicaCount | default 1 }}
   {{- end }}
-  # Old pods first: every old pod stops before a new one starts. A pod of a release that held Discovery v2 runs in
+  # Old pods first: every old pod is told to stop before a new one starts, so the two overlap only while the old ones
+  # shut down, by then out of the Service and refusing new requests. A pod of a release that held Discovery v2 runs in
   # memory refuses the checkpoints a newer pod hands out, so the two must not serve side by side across an upgrade.
   # Runs in progress pause for the gap and continue, because Core retries their calls until a new pod answers.
-  # Not Recreate: Helm 4's server-side apply cannot remove the rollingUpdate block Kubernetes defaulted on
-  # deployments created without a strategy, and the API server refuses Recreate while it is there.
+  # Not Recreate, which would remove the overlap: Helm 4's server-side apply cannot remove the rollingUpdate block
+  # Kubernetes defaulted on deployments created without a strategy, and the API refuses Recreate while it is there.
   strategy:
     type: RollingUpdate
     rollingUpdate:

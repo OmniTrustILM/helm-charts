@@ -85,6 +85,10 @@ global:
   provisioning:
     apiUrl: ""
     apiKey: ""
+    trustedCertificates:
+      # Set by the SaaS tenant deployment so Core manages platform trust through the provisioning
+      # service. Leave false on self-hosted installs.
+      enabled: false
     queue:
       # destination the per-instance queue is bound under, as understood by the
       # provisioning service in use

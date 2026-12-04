@@ -171,6 +171,20 @@ class ServiceBusMessaging(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, f'global.messaging.external.{key}'):
                     render('ilm', values)
 
+    def test_service_bus_requires_the_global_external_switch(self):
+        # Core and the scheduler each see only the global switch besides their own, so a local one would split the two.
+        local = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': '5671'}}}
+        for component in ('core', 'scheduler'):
+            with self.subTest(component=component):
+                values = external_values(brokerType='servicebus', authentication='entraId')
+                values['global']['messaging']['external']['enabled'] = False
+                if component == 'core':
+                    values['messaging'] = local
+                else:
+                    values['schedulerService'] = {'messaging': local}
+                with self.assertRaisesRegex(AssertionError, 'requires global.messaging.external.enabled: true'):
+                    render('ilm', values)
+
     def test_standalone_scheduler_with_entra_id(self):
         values = synthetic_values('scheduler-service')
         values['messaging'] = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': 5671},

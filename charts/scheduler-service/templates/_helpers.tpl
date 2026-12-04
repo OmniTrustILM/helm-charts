@@ -173,7 +173,8 @@ Render customized command and arguments, if any
 
 {{/*
 The dialect of an external broker: "rabbitmq" (the default) or "servicebus". While the scheduler shares the ilm chart's
-messaging configuration, its local Service Bus values are refused: Core reads only the global ones.
+messaging configuration, its local Service Bus values and its own external switch are refused for Service Bus: Core reads
+only the global ones.
 */}}
 {{- define "scheduler-service.messaging.brokerType" -}}
 {{- if .Values.global.config.enabled -}}
@@ -189,6 +190,9 @@ messaging configuration, its local Service Bus values are refused: Core reads on
 {{- end -}}
 {{- if not (has $type (list "rabbitmq" "servicebus")) -}}
 {{- fail (printf "global.messaging.external.brokerType (or messaging.external.brokerType) must be rabbitmq or servicebus, got: %s" $type) -}}
+{{- end -}}
+{{- if and .Values.global.config.enabled (eq $type "servicebus") (not .Values.global.messaging.external.enabled) -}}
+{{- fail "global.messaging.external.brokerType: servicebus requires global.messaging.external.enabled: true; the scheduler's own messaging.external.enabled does not reach Core" -}}
 {{- end -}}
 {{- $type -}}
 {{- end -}}

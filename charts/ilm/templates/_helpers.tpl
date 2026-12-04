@@ -423,7 +423,8 @@ messaging-secret
 
 {{/*
 The dialect of an external broker: "rabbitmq" (the default) or "servicebus". The bundled broker is RabbitMQ. It is read
-from global values only, as the scheduler subchart sees only those.
+from global values only, as the scheduler subchart sees only those; for the same reason, Service Bus needs the global
+external switch rather than Core's own.
 */}}
 {{- define "ilm.messaging.brokerType" -}}
 {{- $type := "rabbitmq" -}}
@@ -432,6 +433,9 @@ from global values only, as the scheduler subchart sees only those.
 {{- end -}}
 {{- if not (has $type (list "rabbitmq" "servicebus")) -}}
 {{- fail (printf "global.messaging.external.brokerType must be rabbitmq or servicebus, got: %s" $type) -}}
+{{- end -}}
+{{- if and (eq $type "servicebus") (not .Values.global.messaging.external.enabled) -}}
+{{- fail "global.messaging.external.brokerType: servicebus requires global.messaging.external.enabled: true; messaging.external.enabled does not reach the scheduler" -}}
 {{- end -}}
 {{- $type -}}
 {{- end -}}

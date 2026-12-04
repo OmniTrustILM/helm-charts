@@ -1,0 +1,246 @@
+"""An external Azure Service Bus broker, with SAS credentials or with Entra ID."""
+import unittest
+
+from helm_render import object_by_name, render, synthetic_values
+
+HOST = 'ns.servicebus.windows.net'
+URL = f'amqps://{HOST}:5671'
+CREDENTIAL_ENV = ('BROKER_USERNAME', 'BROKER_PASSWORD')
+SERVICE_BUS_ENV = ('BROKER_TYPE', 'BROKER_URL')
+CREDENTIAL_KEYS = ('messaging.username', 'messaging.password', 'messaging.core.username', 'messaging.core.password')
+
+
+def container_env(objects, name):
+    workload = object_by_name(objects, 'Deployment', name + '-deployment')
+    container = next(c for c in workload['spec']['template']['spec']['containers'] if c['name'] == name)
+    names = [entry['name'] for entry in container.get('env', [])]
+    duplicates = {n for n in names if names.count(n) > 1}
+    if duplicates:
+        raise AssertionError(f'{name} renders {sorted(duplicates)} more than once')
+    return {entry['name']: entry for entry in container.get('env', [])}
+
+
+def external_values(**external):
+    values = synthetic_values('ilm')
+    values['messagingService']['enabled'] = False
+    values['global']['messaging']['external'] = {'enabled': True, 'host': HOST, 'amqp': {'port': '5671'},
+                                                 **external}
+    return values
+
+
+def entra_values():
+    values = external_values(brokerType='servicebus', authentication='entraId')
+    for key in ('username', 'password', 'coreUsername', 'corePassword'):
+        del values['global']['messaging'][key]
+    return values
+
+
+class ServiceBusMessaging(unittest.TestCase):
+    def assert_service_bus_env(self, env, url=URL):
+        self.assertEqual(env['BROKER_TYPE'], {'name': 'BROKER_TYPE', 'value': 'SERVICEBUS'})
+        self.assertEqual(env['BROKER_URL'], {'name': 'BROKER_URL', 'value': url})
+
+    def test_external_rabbitmq_renders_no_service_bus_env(self):
+        objects = render('ilm', external_values())
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in SERVICE_BUS_ENV:
+                self.assertNotIn(name, env, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertIn('secretKeyRef', env[name]['valueFrom'], deployment)
+
+    def test_service_bus_renders_type_and_url_with_sas_credentials(self):
+        objects = render('ilm', external_values(brokerType='servicebus'))
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            self.assert_service_bus_env(env)
+            for name in CREDENTIAL_ENV:
+                self.assertIn('secretKeyRef', env[name]['valueFrom'], deployment)
+
+    def test_service_bus_with_sas_still_requires_core_credentials(self):
+        values = external_values(brokerType='servicebus')
+        del values['global']['messaging']['coreUsername']
+        with self.assertRaisesRegex(AssertionError, 'coreUsername is required'):
+            render('ilm', values)
+
+    def test_entra_id_renders_without_broker_credentials(self):
+        objects = render('ilm', entra_values())
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            self.assert_service_bus_env(env)
+            for name in CREDENTIAL_ENV:
+                self.assertNotIn(name, env, deployment)
+        secret = object_by_name(objects, 'Secret', 'messaging-secret')
+        for key in CREDENTIAL_KEYS:
+            self.assertNotIn(key, secret.get('stringData') or {}, key)
+
+    def test_entra_id_ignores_credentials_that_are_set(self):
+        values = external_values(brokerType='servicebus', authentication='entraId')
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertNotIn(name, env, deployment)
+
+    def test_entra_id_with_existing_secret_reads_no_broker_credentials(self):
+        values = entra_values()
+        values['global']['messaging']['existingSecret'] = 'external-messaging'
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertNotIn(name, env, deployment)
+
+    def test_entra_id_requires_service_bus(self):
+        values = entra_values()
+        del values['global']['messaging']['external']['brokerType']
+        with self.assertRaisesRegex(AssertionError, 'entraId requires .*brokerType: servicebus'):
+            render('ilm', values)
+
+    def test_unknown_broker_type_and_authentication_fail(self):
+        for key, value in (('brokerType', 'kafka'), ('authentication', 'oauth')):
+            for enabled in (True, False):
+                with self.subTest(key=key, enabled=enabled):
+                    values = external_values(**{key: value})
+                    values['global']['messaging']['external']['enabled'] = enabled
+                    values['messagingService']['enabled'] = not enabled
+                    with self.assertRaisesRegex(AssertionError, f'{key}.* must be'):
+                        render('ilm', values)
+
+    def test_service_bus_requires_host_and_port(self):
+        values = external_values(brokerType='servicebus')
+        values['global']['messaging']['external']['amqp']['port'] = ''
+        with self.assertRaisesRegex(AssertionError, 'amqp.port'):
+            render('ilm', values)
+
+    def test_additional_env_wins_over_rendered_type_and_url(self):
+        # A deployment may already set both through global.additionalEnv, e.g. with a failover URL.
+        custom = 'failover:(amqps://custom.servicebus.windows.net:5671)?failover.maxReconnectAttempts=5'
+        values = external_values(brokerType='servicebus')
+        values['global']['additionalEnv'] = {'variables': [{'name': 'BROKER_TYPE', 'value': 'SERVICEBUS'},
+                                                           {'name': 'BROKER_URL', 'value': custom}]}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            self.assert_service_bus_env(container_env(objects, deployment), url=custom)
+
+    def test_core_additional_env_wins_over_rendered_url(self):
+        values = external_values(brokerType='servicebus')
+        values['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': 'amqps://other:5671'}]}
+        objects = render('ilm', values)
+        self.assert_service_bus_env(container_env(objects, 'core'), url='amqps://other:5671')
+        self.assert_service_bus_env(container_env(objects, 'scheduler-service'))
+
+    def test_global_and_component_additional_env_render_together(self):
+        # The documented Entra ID layout: a shared failover URL plus each component's own identity.
+        custom = 'failover:(amqps://ns.servicebus.windows.net:5671)?failover.maxReconnectAttempts=20'
+        values = entra_values()
+        values['global']['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': custom}]}
+        values['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID', 'value': 'core'}]}
+        values['schedulerService'] = {'additionalEnv': {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID',
+                                                                       'value': 'scheduler'}]}}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            self.assert_service_bus_env(env, url=custom)
+            self.assertEqual(env['BROKER_AZURE_CLIENT_ID']['value'], deployment.split('-')[0])
+
+    def test_additional_env_name_is_compared_as_rendered(self):
+        # The additionalEnv renderer applies tpl to names too.
+        values = external_values(brokerType='servicebus')
+        values['global']['additionalEnv'] = {'variables': [
+            {'name': '{{ printf "BROKER_%s" "URL" }}', 'value': 'amqps://other:5671'}]}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            self.assert_service_bus_env(container_env(objects, deployment), url='amqps://other:5671')
+
+    def test_bundled_provisioning_requires_rabbitmq(self):
+        values = external_values(brokerType='servicebus')
+        values['provisioningRabbitMq'] = {'enabled': True}
+        with self.assertRaisesRegex(AssertionError, 'provisioningRabbitMq'):
+            render('ilm', values)
+
+    def test_service_bus_settings_require_external_messaging(self):
+        for external in ({'brokerType': 'servicebus'}, {'authentication': 'entraId'}):
+            with self.subTest(external=external):
+                values = synthetic_values('ilm')
+                values['global']['messaging']['external'] = external
+                with self.assertRaisesRegex(AssertionError, 'requires global.messaging.external.enabled: true'):
+                    render('ilm', values)
+
+    def test_rabbitmq_settings_are_accepted_without_external_messaging(self):
+        values = synthetic_values('ilm')
+        values['global']['messaging']['external'] = {'brokerType': 'rabbitmq', 'authentication': 'credentials'}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertIn(name, env, deployment)
+            for name in SERVICE_BUS_ENV:
+                self.assertNotIn(name, env, deployment)
+
+    def test_umbrella_reads_the_service_bus_settings_from_global_only(self):
+        # The scheduler subchart sees only global values, so a Core-only setting would split the two.
+        values = external_values()
+        values['messaging'] = {'external': {'brokerType': 'servicebus', 'authentication': 'entraId'}}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in SERVICE_BUS_ENV:
+                self.assertNotIn(name, env, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertIn(name, env, deployment)
+
+    def test_umbrella_rejects_scheduler_local_service_bus_settings(self):
+        # Core reads only the global values, so a scheduler-only setting would split the two.
+        for key, value in (('brokerType', 'servicebus'), ('authentication', 'entraId')):
+            with self.subTest(key=key):
+                values = external_values(brokerType='servicebus')
+                values['schedulerService'] = {'messaging': {'external': {key: value}}}
+                with self.assertRaisesRegex(AssertionError, f'global.messaging.external.{key}'):
+                    render('ilm', values)
+
+    def test_service_bus_requires_the_global_external_switch(self):
+        # Core and the scheduler each see only the global switch besides their own, so a local one would split the two.
+        local = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': '5671'}}}
+        for component in ('core', 'scheduler'):
+            with self.subTest(component=component):
+                values = external_values(brokerType='servicebus', authentication='entraId')
+                values['global']['messaging']['external']['enabled'] = False
+                if component == 'core':
+                    values['messaging'] = local
+                else:
+                    values['schedulerService'] = {'messaging': local}
+                with self.assertRaisesRegex(AssertionError, 'requires global.messaging.external.enabled: true'):
+                    render('ilm', values)
+
+    def test_standalone_scheduler_with_entra_id(self):
+        values = synthetic_values('scheduler-service')
+        values['messaging'] = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': 5671},
+                                            'brokerType': 'servicebus', 'authentication': 'entraId'}}
+        env = container_env(render('scheduler-service', values), 'scheduler-service')
+        self.assert_service_bus_env(env)
+        for name in CREDENTIAL_ENV:
+            self.assertNotIn(name, env)
+
+    def test_standalone_scheduler_validates_without_external_messaging(self):
+        for external, message in (({'brokerType': 'kafka'}, 'brokerType .*must be'),
+                                  ({'authentication': 'entraId'}, 'requires global.messaging.external.enabled: true')):
+            with self.subTest(external=external):
+                values = synthetic_values('scheduler-service')
+                values['messaging'] = {'external': external}
+                with self.assertRaisesRegex(AssertionError, message):
+                    render('scheduler-service', values)
+
+    def test_standalone_scheduler_additional_env_wins(self):
+        values = synthetic_values('scheduler-service')
+        values['messaging'] = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': 5671},
+                                            'brokerType': 'servicebus'}}
+        values['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': 'amqps://other:5671'}]}
+        env = container_env(render('scheduler-service', values), 'scheduler-service')
+        self.assert_service_bus_env(env, url='amqps://other:5671')
+        for name in CREDENTIAL_ENV:
+            self.assertIn(name, env)
+
+
+if __name__ == '__main__':
+    unittest.main()

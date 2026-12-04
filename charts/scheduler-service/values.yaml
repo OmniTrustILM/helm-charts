@@ -39,6 +39,12 @@ global:
     existingSecret: ""
     external:
       enabled: false
+      # Dialect of the external broker: rabbitmq or servicebus (Azure Service Bus). Empty means rabbitmq.
+      brokerType: ""
+      # How the scheduler (and Core, in the ilm chart) authenticates to an external Service Bus: credentials (the SAS
+      # key name and key as the messaging username and password) or entraId (Entra ID, set up through additionalEnv).
+      # Empty means credentials.
+      authentication: ""
       host: ""
       amqp:
         port: ""
@@ -245,6 +251,10 @@ messaging:
   local: false
   external:
     enabled: false
+    # As global.messaging.external.brokerType, for the chart used on its own; inside the ilm chart, set the global value.
+    brokerType: ""
+    # As global.messaging.external.authentication, for the chart used on its own; inside the ilm chart, set the global value.
+    authentication: ""
     host: ""
     amqp:
       port: ""

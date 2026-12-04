@@ -422,38 +422,33 @@ messaging-secret
 {{- end -}}
 
 {{/*
-The dialect of an external broker: "rabbitmq" (the default) or "servicebus". The bundled broker is RabbitMQ. It is read
-from global values only, as the scheduler subchart sees only those; for the same reason, Service Bus needs the global
-external switch rather than Core's own.
+The dialect of an external broker: "rabbitmq" (the default) or "servicebus". The bundled broker is RabbitMQ. The broker
+type and the authentication are read from global values only, as the scheduler subchart sees only those, and for the
+same reason Service Bus needs the global external switch rather than Core's own.
 */}}
 {{- define "ilm.messaging.brokerType" -}}
-{{- $type := "rabbitmq" -}}
-{{- if pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
-{{- $type = .Values.global.messaging.external.brokerType | default "rabbitmq" -}}
-{{- end -}}
-{{- if not (has $type (list "rabbitmq" "servicebus")) -}}
+{{- $type := .Values.global.messaging.external.brokerType | default "" -}}
+{{- $authentication := .Values.global.messaging.external.authentication | default "" -}}
+{{- if not (has $type (list "" "rabbitmq" "servicebus")) -}}
 {{- fail (printf "global.messaging.external.brokerType must be rabbitmq or servicebus, got: %s" $type) -}}
 {{- end -}}
-{{- if and (eq $type "servicebus") (not .Values.global.messaging.external.enabled) -}}
-{{- fail "global.messaging.external.brokerType: servicebus requires global.messaging.external.enabled: true; messaging.external.enabled does not reach the scheduler" -}}
+{{- if not (has $authentication (list "" "credentials" "entraId")) -}}
+{{- fail (printf "global.messaging.external.authentication must be credentials or entraId, got: %s" $authentication) -}}
 {{- end -}}
-{{- $type -}}
+{{- if and (or (eq $type "servicebus") (eq $authentication "entraId")) (not .Values.global.messaging.external.enabled) -}}
+{{- fail "global.messaging.external.brokerType: servicebus or authentication: entraId requires global.messaging.external.enabled: true, which reaches both Core and the scheduler" -}}
+{{- end -}}
+{{- $type | default "rabbitmq" -}}
 {{- end -}}
 
 {{/*
 Whether Core and the scheduler authenticate to an external Service Bus with Entra ID rather than with the broker
-credentials, from global values only like the broker type. Returns "true" or "".
+credentials. Returns "true" or "".
 */}}
 {{- define "ilm.messaging.entraId" -}}
-{{- $authentication := "credentials" -}}
-{{- if pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
-{{- $authentication = .Values.global.messaging.external.authentication | default "credentials" -}}
-{{- end -}}
-{{- if not (has $authentication (list "credentials" "entraId")) -}}
-{{- fail (printf "global.messaging.external.authentication must be credentials or entraId, got: %s" $authentication) -}}
-{{- end -}}
-{{- if eq $authentication "entraId" -}}
-{{- if ne (include "ilm.messaging.brokerType" .) "servicebus" -}}
+{{- $type := include "ilm.messaging.brokerType" . -}}
+{{- if eq (.Values.global.messaging.external.authentication | default "") "entraId" -}}
+{{- if ne $type "servicebus" -}}
 {{- fail "global.messaging.external.authentication: entraId requires global.messaging.external.brokerType: servicebus" -}}
 {{- end -}}
 true

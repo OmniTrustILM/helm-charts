@@ -99,9 +99,13 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_unknown_broker_type_and_authentication_fail(self):
         for key, value in (('brokerType', 'kafka'), ('authentication', 'oauth')):
-            with self.subTest(key=key):
-                with self.assertRaisesRegex(AssertionError, key):
-                    render('ilm', external_values(**{key: value}))
+            for enabled in (True, False):
+                with self.subTest(key=key, enabled=enabled):
+                    values = external_values(**{key: value})
+                    values['global']['messaging']['external']['enabled'] = enabled
+                    values['messagingService']['enabled'] = not enabled
+                    with self.assertRaisesRegex(AssertionError, f'{key}.* must be'):
+                        render('ilm', values)
 
     def test_service_bus_requires_host_and_port(self):
         values = external_values(brokerType='servicebus')
@@ -141,14 +145,24 @@ class ServiceBusMessaging(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'provisioningRabbitMq'):
             render('ilm', values)
 
-    def test_entra_id_is_ignored_without_external_messaging(self):
+    def test_service_bus_settings_require_external_messaging(self):
+        for external in ({'brokerType': 'servicebus'}, {'authentication': 'entraId'}):
+            with self.subTest(external=external):
+                values = synthetic_values('ilm')
+                values['global']['messaging']['external'] = external
+                with self.assertRaisesRegex(AssertionError, 'requires global.messaging.external.enabled: true'):
+                    render('ilm', values)
+
+    def test_rabbitmq_settings_are_accepted_without_external_messaging(self):
         values = synthetic_values('ilm')
-        values['global']['messaging']['external'] = {'authentication': 'entraId'}
-        env = container_env(render('ilm', values), 'core')
-        for name in CREDENTIAL_ENV:
-            self.assertIn(name, env)
-        for name in SERVICE_BUS_ENV:
-            self.assertNotIn(name, env)
+        values['global']['messaging']['external'] = {'brokerType': 'rabbitmq', 'authentication': 'credentials'}
+        objects = render('ilm', values)
+        for deployment in ('core', 'scheduler-service'):
+            env = container_env(objects, deployment)
+            for name in CREDENTIAL_ENV:
+                self.assertIn(name, env, deployment)
+            for name in SERVICE_BUS_ENV:
+                self.assertNotIn(name, env, deployment)
 
     def test_umbrella_reads_the_service_bus_settings_from_global_only(self):
         # The scheduler subchart sees only global values, so a Core-only setting would split the two.
@@ -193,6 +207,15 @@ class ServiceBusMessaging(unittest.TestCase):
         self.assert_service_bus_env(env)
         for name in CREDENTIAL_ENV:
             self.assertNotIn(name, env)
+
+    def test_standalone_scheduler_validates_without_external_messaging(self):
+        for external, message in (({'brokerType': 'kafka'}, 'brokerType .*must be'),
+                                  ({'authentication': 'entraId'}, 'requires global.messaging.external.enabled: true')):
+            with self.subTest(external=external):
+                values = synthetic_values('scheduler-service')
+                values['messaging'] = {'external': external}
+                with self.assertRaisesRegex(AssertionError, message):
+                    render('scheduler-service', values)
 
     def test_standalone_scheduler_additional_env_wins(self):
         values = synthetic_values('scheduler-service')

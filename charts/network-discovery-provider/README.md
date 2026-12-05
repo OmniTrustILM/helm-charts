@@ -70,7 +70,7 @@ Global values are used to define common parameters for the chart and all its sub
 
 | Parameter                                 | Default value          | Description                                                           |
 |-------------------------------------------|------------------------|-----------------------------------------------------------------------|
-| global.replicaCount                       | `1`                    | Number of replicas for the application, unless `replicaCount` is set  |
+| global.replicaCount                       | `1`                    | Number of replicas for the application                                |
 | global.image.registry                     | `""`                   | Global docker registry name                                           |
 | global.image.repository                   | `""`                   | Global docker image repository name                                   |
 | global.image.pullSecrets                  | `[]`                   | Global array of secret names for image pull                           |
@@ -107,7 +107,7 @@ The following values may be configured:
 |----------------------------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------------------|
 | nameOverride                                 | `network-discovery-provider`                       | Override for the chart name. Used as the `app.kubernetes.io/name` selector label value and as input to the fullname helper. Pinned to keep selectors stable across chart renames; changing this requires manual cleanup of existing Deployments. |
 | fullnameOverride                             | `""`                                               | Override for the fully qualified app name.                                                                             |
-| replicaCount                                 | `""`                               | Number of replicas. Empty follows `global.replicaCount`; a value set here wins over it. Set it to `1` when the discovery v2 interface is used and `global.replicaCount` is above `1`: a v2 run lives in the memory of the pod that started it, so another replica would answer for runs it does not hold. v1 has no such limit. With `autoscaling.enabled` the replica count is left to your autoscaler, so keep it off for v2, or hold the autoscaler to one replica |
+| terminationGracePeriodSeconds                | `30`                               | Seconds a pod being replaced gets to finish the Discovery v2 slice it is serving. A slice answers within 20 s and the connector waits up to 25 s for it on shutdown, so keep this at 30 or above |
 | image.registry                               | `hub.omnitrustregistry.com`                        | Docker registry name for the image                                                                                     |
 | image.repository                             | `ilm`                       | Docker image repository name                                                                                           |
 | image.name                                   | `ip-discovery-provider` | Docker image name                                                                                                      |
@@ -119,7 +119,7 @@ The following values may be configured:
 | image.args                                   | `[]`                               | Override the default args                                                                                              |
 | image.securityContext.runAsNonRoot           | `true`                             | Run the container as non-root user                                                                                     |
 | image.securityContext.readOnlyRootFilesystem | `true`                             | Run the container with read-only root filesystem                                                                       |
-| image.resources                              | `{}`                               | The resources for the container. Discovery v2 runs buffer their results in heap, up to 512 MiB in total by default (`DISCOVERY_BUFFER_MAX_TOTAL_BYTES`) |
+| image.resources                              | `{}`                               | The resources for the container. Discovery v2 slices hold their pages in heap: about 240 MB across the default 32 concurrent slices at parallelism 100, up to about 590 MB at parallelism 1000 (`DISCOVERY_SLICE_MAX_CONCURRENT` bounds the slices) |
 | podLabels                                    | `{}`                               | Labels to be added to the pod                                                                                          |
 | podAnnotations                               | `{}`                               | Annotations to be added to the pod                                                                                     |
 | podSecurityContext                           | `{}`                               | Pod security context                                                                                                   |

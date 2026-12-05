@@ -28,7 +28,7 @@ dependencies:
   version: 1.0.3-1-develop
 - name: network-discovery-provider
   repository: file://../network-discovery-provider
-  version: 1.7.0-1-develop
+  version: 1.7.0-2-develop
 - name: keystore-entity-provider
   repository: file://../keystore-entity-provider
   version: 1.4.2-5-develop
@@ -80,5 +80,5 @@ dependencies:
 - name: pg-bouncer
   repository: file://../pg-bouncer
   version: 1.24.1-p1-4-develop
-digest: sha256:e96f5a314963cad6e88cb56051f24008d5914a94b4bebe071c1518be3a1bbb70
-generated: "2026-11-30T16:18:08.612429+01:00"
+digest: sha256:92702e5124625ec96cff5334c8e215ed9fc2d64d17a1856e6e00ea43d2d1cf18
+generated: "2026-12-04T15:46:41.976644+01:00"

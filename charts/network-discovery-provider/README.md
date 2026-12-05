@@ -70,7 +70,7 @@ Global values are used to define common parameters for the chart and all its sub
 
 | Parameter                                 | Default value          | Description                                                           |
 |-------------------------------------------|------------------------|-----------------------------------------------------------------------|
-| global.replicaCount                       | `1`                    | Number of replicas for the application, unless `replicaCount` is set  |
+| global.replicaCount                       | `1`                    | Number of replicas for the application                                |
 | global.image.registry                     | `""`                   | Global docker registry name                                           |
 | global.image.repository                   | `""`                   | Global docker image repository name                                   |
 | global.image.pullSecrets                  | `[]`                   | Global array of secret names for image pull                           |
@@ -107,7 +107,6 @@ The following values may be configured:
 |----------------------------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------------------|
 | nameOverride                                 | `network-discovery-provider`                       | Override for the chart name. Used as the `app.kubernetes.io/name` selector label value and as input to the fullname helper. Pinned to keep selectors stable across chart renames; changing this requires manual cleanup of existing Deployments. |
 | fullnameOverride                             | `""`                                               | Override for the fully qualified app name.                                                                             |
-| replicaCount                                 | `""`                               | Number of replicas. Empty follows `global.replicaCount`; a value set here wins over it. Discovery v2 runs on any number of replicas: Core holds each run's position and sends it with every call, so any replica serves any call. v1 keeps its runs in the database and was never limited to one replica. With `autoscaling.enabled` the chart renders no replicas field and leaves the replica count to your autoscaler |
 | terminationGracePeriodSeconds                | `30`                               | Seconds a pod being replaced gets to finish the Discovery v2 slice it is serving. A slice answers within 20 s and the connector waits up to 25 s for it on shutdown, so keep this at 30 or above |
 | image.registry                               | `hub.omnitrustregistry.com`                        | Docker registry name for the image                                                                                     |
 | image.repository                             | `ilm`                       | Docker image repository name                                                                                           |

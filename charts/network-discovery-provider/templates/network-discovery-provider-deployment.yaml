@@ -1,5 +1,4 @@
-{{- /* the local replicaCount wins over the global one; see values.yaml */}}
-{{- $replicaCount := pluck "replicaCount" .Values .Values.global | compact | first }}
+{{- $replicaCount := pluck "replicaCount" .Values.global .Values | compact | first }}
 {{- $httpProxy := pluck "httpProxy" .Values.global .Values | compact | first }}
 {{- $httpsProxy := pluck "httpsProxy" .Values.global .Values | compact | first }}
 {{- $noProxy := pluck "noProxy" .Values.global .Values | compact | first }}

@@ -92,11 +92,7 @@ autoscaling:
   maxReplicas: 100
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
-# Number of replicas. Empty follows global.replicaCount; a value set here wins over it. Discovery v2 runs on any
-# number of replicas: Core holds each run's position and sends it with every call, so any replica serves any call and a
-# run survives losing a pod. v1 keeps its runs in the database and was never limited to one replica. With
-# autoscaling.enabled the chart renders no replicas field and leaves the replica count to your autoscaler.
-replicaCount: ""
+replicaCount: 1
 
 # Seconds a pod being replaced gets to finish the Discovery v2 slice it is serving before it exits. A slice answers
 # within 20 s and the connector waits up to 25 s for it on shutdown, so keep this at 30 or above.

@@ -341,7 +341,7 @@ spec:
               value: ""
               {{- end }}
             - name: PROVISIONING_TRUSTED_CERTIFICATES_ENABLED
-              value: {{ .Values.global.provisioning.trustedCertificates.enabled | quote }}
+              value: {{ dig "provisioning" "trustedCertificates" "enabled" false .Values.global | quote }}
             {{- if and $localProvisioningApi .Values.provisioningRabbitMq.bootstrap.security.enabled }}
             - name: PROVISIONING_API_KEY
               valueFrom:

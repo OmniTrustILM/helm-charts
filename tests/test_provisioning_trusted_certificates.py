@@ -29,5 +29,12 @@ class PlatformTrustSwitchTest(unittest.TestCase):
         self.assertEqual(core_env(values)[ENV], 'false')
 
 
+    def test_renders_false_when_the_key_is_missing(self):
+        # helm upgrade --reuse-values keeps the previous chart's defaults, which lack the key; null removes it the same way
+        values = synthetic_values('ilm')
+        values['global']['provisioning'] = {'trustedCertificates': None}
+        self.assertEqual(core_env(values)[ENV], 'false')
+
+
 if __name__ == '__main__':
     unittest.main()

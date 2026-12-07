@@ -496,8 +496,8 @@ it, so a custom broker URL keeps working and no variable is rendered twice.
 {{- end -}}
 
 {{/*
-The time-quality monitor sidecar's env: its broker wiring, then its own additionalEnv.variables. A variable those set is
-left to them, so no name is rendered twice. Under Entra ID the sidecar gets no broker username or password, so it can
+The time-quality monitor sidecar's env: the chart's variables, then its own additionalEnv.variables, which replace a chart
+variable of the same name so that none renders twice. Under Entra ID the sidecar gets no broker username or password, so it can
 start only with Entra ID settings of its own.
 */}}
 {{- define "ilm.timeQualityMonitor.env" -}}

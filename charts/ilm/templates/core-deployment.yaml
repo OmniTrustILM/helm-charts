@@ -20,6 +20,10 @@
 {{- $messagingHost = pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first }}
 {{- $messagingAmqpPort = pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first }}
 {{- end }}
+{{- $messagingEntraId := include "ilm.messaging.entraId" . }}
+{{- if and (eq (include "ilm.messaging.brokerType" .) "servicebus") .Values.provisioningRabbitMq.enabled }}
+{{- fail "provisioningRabbitMq.enabled requires a RabbitMQ broker; disable it when global.messaging.external.brokerType is servicebus" }}
+{{- end }}
 {{- include "ilm.core.validateAutoscaling" . }}
 {{- $workloadType := include "ilm.workloadType" . }}
 {{- if not (or (eq $workloadType "Deployment") (eq $workloadType "StatefulSet")) }}
@@ -298,6 +302,7 @@ spec:
                 configMapKeyRef:
                   name: messaging-configmap
                   key: messaging.amqp.port
+            {{- if not $messagingEntraId }}
             - name: BROKER_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -308,8 +313,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "ilm.messagingSecretName" . | quote }}
                   key: messaging.core.password
+            {{- end }}
             - name: BROKER_VIRTUAL_HOST
               value: {{ pluck "virtualHost" .Values.global.messaging .Values.messaging | compact | first | default "/" | quote }}
+            {{- with include "ilm.messaging.serviceBusEnv" . }}
+            {{- . | trim | nindent 12 }}
+            {{- end }}
             - name: MESSAGING_TIME_QUALITY_ENABLED
               value: {{ $timeQualityEnabled | ternary "true" "false" | quote }}
             - name: SCHEDULER_BASE_URL
@@ -491,6 +500,13 @@ spec:
                   key: messaging.time-quality-monitor.password
             - name: BROKER_VIRTUAL_HOST
               value: {{ pluck "virtualHost" .Values.global.messaging .Values.messaging | compact | first | default "/" | quote }}
+            {{- /* The plain URL, never an additionalEnv override: a failover:(...) form is for Core's Java client. */}}
+            {{- if eq (include "ilm.messaging.brokerType" .) "servicebus" }}
+            - name: BROKER_TYPE
+              value: "SERVICEBUS"
+            - name: BROKER_URL
+              value: {{ include "ilm.messaging.serviceBusUrl" . | quote }}
+            {{- end }}
           {{- if .Values.timeQualityMonitor.image.securityContext }}
           securityContext: {{- .Values.timeQualityMonitor.image.securityContext | toYaml | nindent 12 }}
           {{- end }}

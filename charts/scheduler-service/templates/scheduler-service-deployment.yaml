@@ -133,6 +133,7 @@ spec:
                   name: messaging-configmap-{{ .Chart.Name | lower }}
                   {{- end }}
                   key: messaging.amqp.port
+            {{- if not (include "scheduler-service.messaging.entraId" .) }}
             - name: BROKER_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -143,8 +144,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "scheduler-service.messagingSecretName" . | quote }}
                   key: messaging.password
+            {{- end }}
             - name: BROKER_VIRTUAL_HOST
               value: {{ pluck "virtualHost" .Values.global.messaging .Values.messaging | compact | first | default "/" | quote }}
+            {{- with include "scheduler-service.messaging.serviceBusEnv" . }}
+            {{- . | trim | nindent 12 }}
+            {{- end }}
             {{- if $additionalEnv }}
               {{- $additionalEnv | nindent 12 }}
             {{- end }}

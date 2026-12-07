@@ -170,3 +170,72 @@ Render customized command and arguments, if any
 {{- if .Values.global.config.enabled -}}messaging-secret{{- else -}}messaging-secret-{{ .Chart.Name | lower }}{{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The dialect of an external broker: "rabbitmq" (the default) or "servicebus". While the scheduler shares the ilm chart's
+messaging configuration, its local Service Bus values are refused and Service Bus needs the global external switch:
+Core reads only the global ones.
+*/}}
+{{- define "scheduler-service.messaging.brokerType" -}}
+{{- $enabled := pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
+{{- if .Values.global.config.enabled -}}
+{{- range $key := list "brokerType" "authentication" -}}
+{{- if dig "external" $key "" $.Values.messaging -}}
+{{- fail (printf "Set global.messaging.external.%s instead of the scheduler's own messaging.external.%s, so that Core and the scheduler agree" $key $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $enabled = .Values.global.messaging.external.enabled -}}
+{{- end -}}
+{{- $type := pluck "brokerType" .Values.global.messaging.external .Values.messaging.external | compact | first | default "" -}}
+{{- $authentication := pluck "authentication" .Values.global.messaging.external .Values.messaging.external | compact | first | default "" -}}
+{{- if not (has $type (list "" "rabbitmq" "servicebus")) -}}
+{{- fail (printf "global.messaging.external.brokerType (or messaging.external.brokerType) must be rabbitmq or servicebus, got: %s" $type) -}}
+{{- end -}}
+{{- if not (has $authentication (list "" "credentials" "entraId")) -}}
+{{- fail (printf "global.messaging.external.authentication (or messaging.external.authentication) must be credentials or entraId, got: %s" $authentication) -}}
+{{- end -}}
+{{- if and (or (eq $type "servicebus") (eq $authentication "entraId")) (not $enabled) -}}
+{{- fail "global.messaging.external.brokerType: servicebus or authentication: entraId requires global.messaging.external.enabled: true (messaging.external.enabled for the chart used on its own)" -}}
+{{- end -}}
+{{- $type | default "rabbitmq" -}}
+{{- end -}}
+
+{{/*
+Whether the scheduler authenticates to an external Service Bus with Entra ID rather than with the broker credentials.
+Returns "true" or "".
+*/}}
+{{- define "scheduler-service.messaging.entraId" -}}
+{{- $type := include "scheduler-service.messaging.brokerType" . -}}
+{{- if eq (pluck "authentication" .Values.global.messaging.external .Values.messaging.external | compact | first | default "") "entraId" -}}
+{{- if ne $type "servicebus" -}}
+{{- fail "global.messaging.external.authentication: entraId requires global.messaging.external.brokerType: servicebus" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+BROKER_TYPE and BROKER_URL for an external Service Bus. A variable that additionalEnv.variables already sets is left to
+it, so a custom broker URL keeps working and no variable is rendered twice.
+*/}}
+{{- define "scheduler-service.messaging.serviceBusEnv" -}}
+{{- if eq (include "scheduler-service.messaging.brokerType" .) "servicebus" -}}
+{{- $host := pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
+{{- $port := pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first -}}
+{{- if not (and $host $port) -}}
+{{- fail "global.messaging.external.host and global.messaging.external.amqp.port are required when the broker type is servicebus" -}}
+{{- end -}}
+{{- $names := list -}}
+{{- range concat (.Values.global.additionalEnv.variables | default list) (.Values.additionalEnv.variables | default list) -}}
+{{- $names = append $names (tpl (toString (.name | default "")) $) -}}
+{{- end -}}
+{{- if not (has "BROKER_TYPE" $names) }}
+- name: BROKER_TYPE
+  value: "SERVICEBUS"
+{{- end }}
+{{- if not (has "BROKER_URL" $names) }}
+- name: BROKER_URL
+  value: {{ printf "amqps://%s:%v" $host $port | quote }}
+{{- end }}
+{{- end -}}
+{{- end -}}

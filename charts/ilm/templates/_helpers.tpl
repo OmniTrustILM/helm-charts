@@ -427,6 +427,11 @@ type and the authentication are read from global values only, as the scheduler s
 same reason Service Bus needs the global external switch rather than Core's own.
 */}}
 {{- define "ilm.messaging.brokerType" -}}
+{{- range $key := list "brokerType" "authentication" -}}
+{{- if dig "messaging" "external" $key "" $.Values.schedulerService -}}
+{{- fail (printf "Set global.messaging.external.%s instead of schedulerService.messaging.external.%s, so that Core and the scheduler agree" $key $key) -}}
+{{- end -}}
+{{- end -}}
 {{- $type := .Values.global.messaging.external.brokerType | default "" -}}
 {{- $authentication := .Values.global.messaging.external.authentication | default "" -}}
 {{- if not (has $type (list "" "rabbitmq" "servicebus")) -}}

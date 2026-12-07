@@ -170,7 +170,6 @@ class ServiceBusMessaging(unittest.TestCase):
             self.assertNotIn(name, env)
 
     def test_additional_env_name_is_compared_as_rendered(self):
-        # The additionalEnv renderer applies tpl to names too.
         values = external_values(brokerType='servicebus')
         values['global']['additionalEnv'] = {'variables': [
             {'name': '{{ printf "BROKER_%s" "URL" }}', 'value': 'amqps://other:5671'}]}
@@ -203,17 +202,30 @@ class ServiceBusMessaging(unittest.TestCase):
             for name in SERVICE_BUS_ENV:
                 self.assertNotIn(name, env, deployment)
 
-    def test_umbrella_reads_the_service_bus_settings_from_global_only(self):
+    def test_umbrella_rejects_core_local_service_bus_settings(self):
         # The scheduler subchart sees only global values, so a Core-only setting would split the two.
-        values = external_values()
-        values['messaging'] = {'external': {'brokerType': 'servicebus', 'authentication': 'entraId'}}
-        objects = render('ilm', values)
-        for deployment in ('core', 'scheduler-service'):
-            env = container_env(objects, deployment)
-            for name in SERVICE_BUS_ENV:
-                self.assertNotIn(name, env, deployment)
-            for name in CREDENTIAL_ENV:
-                self.assertIn(name, env, deployment)
+        for key, value in (('brokerType', 'servicebus'), ('authentication', 'entraId')):
+            with self.subTest(key=key):
+                values = external_values()
+                values['messaging'] = {'external': {key: value}}
+                with self.assertRaisesRegex(AssertionError, f'instead of messaging.external.{key}'):
+                    render('ilm', values)
+
+    def test_umbrella_reads_the_service_bus_endpoint_from_global_only(self):
+        # Core's own host would reach Core only; the scheduler reads the global one first.
+        for key in ('host', 'port'):
+            with self.subTest(key=key):
+                values = external_values(brokerType='servicebus')
+                values['messaging'] = {'external': {'host': HOST, 'amqp': {'port': '5671'}}}
+                # The scheduler gets its own endpoint so that only Core's check can fail.
+                values['schedulerService'] = {'messaging': {'external': {'host': 'other.servicebus.windows.net',
+                                                                         'amqp': {'port': 5671}}}}
+                if key == 'host':
+                    values['global']['messaging']['external']['host'] = ''
+                else:
+                    values['global']['messaging']['external']['amqp']['port'] = ''
+                with self.assertRaisesRegex(AssertionError, 'global.messaging.external.host and'):
+                    render('ilm', values)
 
     def test_umbrella_rejects_scheduler_local_service_bus_settings(self):
         # Core reads only the global values, so a scheduler-only setting would split the two.

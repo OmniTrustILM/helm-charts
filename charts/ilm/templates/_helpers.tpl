@@ -431,6 +431,9 @@ same reason Service Bus needs the global external switch rather than Core's own.
 {{- if dig "messaging" "external" $key "" $.Values.schedulerService -}}
 {{- fail (printf "Set global.messaging.external.%s instead of schedulerService.messaging.external.%s, so that Core and the scheduler agree" $key $key) -}}
 {{- end -}}
+{{- if dig "external" $key "" $.Values.messaging -}}
+{{- fail (printf "Set global.messaging.external.%s instead of messaging.external.%s, so that Core and the scheduler agree" $key $key) -}}
+{{- end -}}
 {{- end -}}
 {{- $type := .Values.global.messaging.external.brokerType | default "" -}}
 {{- $authentication := .Values.global.messaging.external.authentication | default "" -}}
@@ -482,10 +485,10 @@ it, so a custom broker URL keeps working and no variable is rendered twice.
 {{- end -}}
 {{- end -}}
 
-{{/* The plain AMQPS URL of an external Service Bus namespace. */}}
+{{/* The plain AMQPS URL of an external Service Bus namespace, from global values only like the scheduler's. */}}
 {{- define "ilm.messaging.serviceBusUrl" -}}
-{{- $host := pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
-{{- $port := pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first -}}
+{{- $host := .Values.global.messaging.external.host -}}
+{{- $port := .Values.global.messaging.external.amqp.port -}}
 {{- if not (and $host $port) -}}
 {{- fail "global.messaging.external.host and global.messaging.external.amqp.port are required when the broker type is servicebus" -}}
 {{- end -}}

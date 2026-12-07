@@ -64,6 +64,12 @@ global:
     existingSecret: ""
     external:
       enabled: false
+      # Dialect of the external broker: rabbitmq or servicebus (Azure Service Bus). Empty means rabbitmq.
+      brokerType: ""
+      # How Core and the scheduler authenticate to an external Service Bus: credentials (the SAS key name and key as
+      # the messaging username and password) or entraId (Entra ID, set up through Core's and the scheduler's
+      # additionalEnv). Empty means credentials.
+      authentication: ""
       host: ""
       amqp:
         port: ""
@@ -85,6 +91,10 @@ global:
   provisioning:
     apiUrl: ""
     apiKey: ""
+    trustedCertificates:
+      # Set by the SaaS tenant deployment so Core manages platform trust through the provisioning
+      # service. Leave false on self-hosted installs.
+      enabled: false
     queue:
       # destination the per-instance queue is bound under, as understood by the
       # provisioning service in use

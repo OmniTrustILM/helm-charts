@@ -7,11 +7,13 @@ Example:
 */}}
 {{- define "ilm-lib.customizations.render.yaml" -}}
 {{- $context := .context }}
+{{- $rendered := list }}
 {{- range .parts }}
 {{- if . }}
-{{- tpl ( . | toYaml) $context }}
+{{- $rendered = append $rendered (tpl ( . | toYaml) $context) }}
 {{- end }}
 {{- end }}
+{{- join "\n" $rendered }}
 {{- end -}}
 
 {{/*

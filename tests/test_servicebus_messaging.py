@@ -20,11 +20,28 @@ def container_env(objects, name):
     return {entry['name']: entry for entry in container.get('env', [])}
 
 
-def monitor_env(objects):
+def monitor_container(objects):
     workload = object_by_name(objects, 'Deployment', 'core-deployment')
-    container = next(c for c in workload['spec']['template']['spec']['containers']
-                     if c['name'] == 'time-quality-monitor')
-    return {entry['name']: entry for entry in container.get('env', [])}
+    return next(c for c in workload['spec']['template']['spec']['containers'] if c['name'] == 'time-quality-monitor')
+
+
+def monitor_env(objects):
+    names = [entry['name'] for entry in monitor_container(objects).get('env', [])]
+    duplicates = {n for n in names if names.count(n) > 1}
+    if duplicates:
+        raise AssertionError(f'time-quality-monitor renders {sorted(duplicates)} more than once')
+    return {entry['name']: entry for entry in monitor_container(objects).get('env', [])}
+
+
+MONITOR_KEYS = ('messaging.time-quality-monitor.username', 'messaging.time-quality-monitor.password')
+WORKLOAD_IDENTITY = {'name': 'BROKER_AZURE_CREDENTIAL_TYPE', 'value': 'workload-identity'}
+
+
+def entra_monitor_values(**additional_env):
+    values = entra_values()
+    values['timeQualityMonitor'] = {'enabled': True,
+                                    'additionalEnv': additional_env or {'variables': [WORKLOAD_IDENTITY]}}
+    return values
 
 
 def external_values(**external):
@@ -153,14 +170,70 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_service_bus_reaches_the_time_quality_monitor(self):
         # A failover URL is for Core's Java client; the monitor's client takes the plain one.
+        sas = external_values(brokerType='servicebus')
+        sas['timeQualityMonitor'] = {'enabled': True}
+        for values in (sas, entra_monitor_values()):
+            values['global']['additionalEnv'] = {'variables': [
+                {'name': 'BROKER_URL', 'value': 'failover:(amqps://other:5671)'},
+                {'name': 'OTEL_SDK_DISABLED', 'value': 'true'}]}
+            values['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_TENANT_ID', 'value': 'core'}]}
+            env = monitor_env(render('ilm', values))
+            self.assert_service_bus_env(env)
+            self.assertNotIn('OTEL_SDK_DISABLED', env, 'global.additionalEnv does not reach the sidecar')
+            self.assertNotIn('BROKER_AZURE_TENANT_ID', env, 'Core additionalEnv does not reach the sidecar')
+
+    def test_time_quality_monitor_keeps_its_credentials_with_sas(self):
+        values = external_values(brokerType='servicebus')
+        values['timeQualityMonitor'] = {'enabled': True}
+        objects = render('ilm', values)
+        self.assertEqual(monitor_env(objects)['BROKER_USERNAME']['valueFrom']['secretKeyRef']['key'], MONITOR_KEYS[0])
+        secret = object_by_name(objects, 'Secret', 'messaging-secret')
+        for key in MONITOR_KEYS:
+            self.assertIn(key, secret['stringData'])
+
+    def test_entra_id_time_quality_monitor_uses_its_own_settings(self):
+        for credentials_set in (False, True):
+            values = entra_monitor_values()
+            if not credentials_set:
+                for key in ('timeQualityMonitorUsername', 'timeQualityMonitorPassword'):
+                    del values['global']['messaging'][key]
+            objects = render('ilm', values)
+            env = monitor_env(objects)
+            for name in CREDENTIAL_ENV:
+                self.assertNotIn(name, env, f'credentials set: {credentials_set}')
+            self.assertEqual(env['BROKER_AZURE_CREDENTIAL_TYPE'], WORKLOAD_IDENTITY)
+            self.assert_service_bus_env(env)
+            secret = object_by_name(objects, 'Secret', 'messaging-secret')
+            for key in MONITOR_KEYS:
+                self.assertNotIn(key, secret.get('stringData') or {}, f'credentials set: {credentials_set}')
+
+    def test_entra_id_time_quality_monitor_with_existing_secret_reads_no_credentials(self):
+        values = entra_monitor_values()
+        values['global']['messaging']['existingSecret'] = 'external-messaging'
+        env = monitor_env(render('ilm', values))
+        for name in CREDENTIAL_ENV:
+            self.assertNotIn(name, env)
+
+    def test_entra_id_time_quality_monitor_requires_its_own_settings(self):
         values = entra_values()
         values['timeQualityMonitor'] = {'enabled': True}
-        values['global']['additionalEnv'] = {'variables': [
-            {'name': 'BROKER_URL', 'value': 'failover:(amqps://other:5671)'}]}
-        env = monitor_env(render('ilm', values))
-        self.assert_service_bus_env(env)
-        self.assertEqual(env['BROKER_USERNAME']['valueFrom']['secretKeyRef']['key'],
-                         'messaging.time-quality-monitor.username')
+        with self.assertRaisesRegex(AssertionError, 'timeQualityMonitor.additionalEnv must give the time-quality monitor'):
+            render('ilm', values)
+        container = monitor_container(render('ilm', entra_monitor_values(secrets=['monitor-entra-id'])))
+        self.assertEqual(container['envFrom'], [{'secretRef': {'name': 'monitor-entra-id'}}])
+
+    def test_time_quality_monitor_additional_env_wins_once(self):
+        values = external_values(brokerType='servicebus')
+        values['timeQualityMonitor'] = {'enabled': True, 'additionalEnv': {
+            'variables': [{'name': '{{ printf "BROKER_%s" "URL" }}', 'value': 'amqps://other:5671'},
+                          {'name': 'LOG_LEVEL', 'value': 'DEBUG'}],
+            'configMaps': ['monitor-settings'], 'secrets': ['monitor-secrets']}}
+        objects = render('ilm', values)
+        env = monitor_env(objects)
+        self.assertEqual(env['BROKER_URL']['value'], 'amqps://other:5671')
+        self.assertEqual(env['LOG_LEVEL']['value'], 'DEBUG')
+        self.assertEqual(monitor_container(objects)['envFrom'], [{'configMapRef': {'name': 'monitor-settings'}},
+                                                                 {'secretRef': {'name': 'monitor-secrets'}}])
 
     def test_rabbitmq_leaves_the_time_quality_monitor_unchanged(self):
         values = external_values()

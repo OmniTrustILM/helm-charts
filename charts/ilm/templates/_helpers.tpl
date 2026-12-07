@@ -495,6 +495,57 @@ it, so a custom broker URL keeps working and no variable is rendered twice.
 {{- printf "amqps://%s:%v" $host $port -}}
 {{- end -}}
 
+{{/*
+The time-quality monitor sidecar's env: its broker wiring, then its own additionalEnv.variables. A variable those set is
+left to them, so no name is rendered twice. Under Entra ID the sidecar gets no broker username or password, so it can
+start only with Entra ID settings of its own.
+*/}}
+{{- define "ilm.timeQualityMonitor.env" -}}
+{{- $ctx := .context -}}
+{{- $own := $ctx.Values.timeQualityMonitor.additionalEnv | default dict -}}
+{{- $variables := $own.variables | default list -}}
+{{- $entraId := include "ilm.messaging.entraId" $ctx -}}
+{{- if and $entraId (not (or $variables $own.configMaps $own.secrets)) -}}
+{{- fail "timeQualityMonitor.additionalEnv must give the time-quality monitor its Entra ID settings when global.messaging.external.authentication is entraId, as it then gets no broker username or password" -}}
+{{- end -}}
+{{- $secretName := include "ilm.messagingSecretName" $ctx -}}
+{{- $env := list (dict "name" "LISTEN_PORT" "value" (toString .port)) -}}
+{{- $env = append $env (dict "name" "LOG_LEVEL" "value" (toString $ctx.Values.timeQualityMonitor.logging.level)) -}}
+{{- $env = append $env (dict "name" "BROKER_HOST" "valueFrom" (dict "configMapKeyRef" (dict "name" "messaging-configmap" "key" "messaging.host"))) -}}
+{{- $env = append $env (dict "name" "BROKER_PORT" "valueFrom" (dict "configMapKeyRef" (dict "name" "messaging-configmap" "key" "messaging.amqp.port"))) -}}
+{{- if not $entraId -}}
+{{- $env = append $env (dict "name" "BROKER_USERNAME" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" "messaging.time-quality-monitor.username"))) -}}
+{{- $env = append $env (dict "name" "BROKER_PASSWORD" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" "messaging.time-quality-monitor.password"))) -}}
+{{- end -}}
+{{- $env = append $env (dict "name" "BROKER_VIRTUAL_HOST" "value" (pluck "virtualHost" $ctx.Values.global.messaging $ctx.Values.messaging | compact | first | default "/" | toString)) -}}
+{{- /* The plain URL, never Core's additionalEnv override: a failover:(...) form is for Core's Java client. */ -}}
+{{- if eq (include "ilm.messaging.brokerType" $ctx) "servicebus" -}}
+{{- $env = append $env (dict "name" "BROKER_TYPE" "value" "SERVICEBUS") -}}
+{{- $env = append $env (dict "name" "BROKER_URL" "value" (include "ilm.messaging.serviceBusUrl" $ctx)) -}}
+{{- end -}}
+{{- $names := list -}}
+{{- range $variables -}}
+{{- $names = append $names (tpl (toString (.name | default "")) $ctx) -}}
+{{- end -}}
+{{- $kept := list -}}
+{{- range $env -}}
+{{- if not (has .name $names) -}}
+{{- $kept = append $kept . -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $kept -}}
+{{- if $variables }}
+{{ include "ilm-lib.customizations.render.yaml" (dict "parts" (list $variables) "context" $ctx) }}
+{{- end -}}
+{{- end -}}
+
+{{/* The time-quality monitor sidecar's envFrom, from its own additionalEnv only. */}}
+{{- define "ilm.timeQualityMonitor.envFrom" -}}
+{{- $own := .Values.timeQualityMonitor.additionalEnv | default dict -}}
+{{- include "ilm-lib.customizations.render.configMapEnv" (dict "parts" (list $own.configMaps) "context" $) }}
+{{- include "ilm-lib.customizations.render.secretEnv" (dict "parts" (list $own.secrets) "context" $) }}
+{{- end -}}
+
 {{/* Whether the MCP server is installed (global.mcp.enabled). Returns "true" or "". */}}
 {{- define "ilm.mcp.enabled" -}}
 {{- if .Values.global.mcp.enabled -}}true{{- end -}}

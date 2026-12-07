@@ -532,6 +532,13 @@ timeQualityMonitor:
       # limits: {}
   logging:
     level: INFO
+  # Environment of the sidecar alone, in the form of Core's additionalEnv. With
+  # global.messaging.external.authentication: entraId it carries the monitor's Entra ID settings
+  # (BROKER_AZURE_*); global.additionalEnv and Core's additionalEnv do not reach the sidecar.
+  additionalEnv:
+    variables: []
+    configMaps: []
+    secrets: []
 
 # customization of the chart
 initContainers: []

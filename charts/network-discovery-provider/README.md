@@ -8,6 +8,7 @@ This repository contains [Helm](https://helm.sh/) charts as part of the ILM plat
 - Kubernetes 1.19+
 - Helm 3.8.0+
 - PostgreSQL 11+
+- ILM 2.21.0+ for Discovery v2 with provider image 1.8.0 or later; the v1 interface works with any ILM release
 
 ## Using this Chart
 
@@ -51,6 +52,8 @@ For upgrading the installation, update your configuration and run:
 ```bash
 helm upgrade --namespace ilm -f values.yaml ilm-network-discovery-provider oci://hub.omnitrustregistry.com/ilm-helm/network-discovery-provider
 ```
+
+If your `values.yaml` pins `image.tag` or `image.digest`, move it to the version this chart ships. A provider image before 1.8.0 keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
 
 ### Uninstall
 
@@ -119,7 +122,7 @@ The following values may be configured:
 | image.args                                   | `[]`                               | Override the default args                                                                                              |
 | image.securityContext.runAsNonRoot           | `true`                             | Run the container as non-root user                                                                                     |
 | image.securityContext.readOnlyRootFilesystem | `true`                             | Run the container with read-only root filesystem                                                                       |
-| image.resources                              | `{}`                               | The resources for the container. Discovery v2 slices hold their pages in heap: about 240 MB across the default 32 concurrent slices at parallelism 100, up to about 590 MB at parallelism 1000 (`DISCOVERY_SLICE_MAX_CONCURRENT` bounds the slices) |
+| image.resources                              | `{}`                               | The resources for the container. Discovery v2 slices hold their pages in heap. With Core's default 5 MiB result pages: about 240 MB across the default 32 concurrent slices at parallelism 100, about 590 MB at parallelism 1000; with 10 MiB pages (`DISCOVERY_DRAIN_MAX_BYTES` on Core), about 750 MB at parallelism 1000 (`DISCOVERY_SLICE_MAX_CONCURRENT` bounds the slices) |
 | podLabels                                    | `{}`                               | Labels to be added to the pod                                                                                          |
 | podAnnotations                               | `{}`                               | Annotations to be added to the pod                                                                                     |
 | podSecurityContext                           | `{}`                               | Pod security context                                                                                                   |

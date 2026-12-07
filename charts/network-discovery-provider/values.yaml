@@ -150,9 +150,11 @@ image:
       periodSeconds: 10
       successThreshold: 1
       failureThreshold: 45
-  # Discovery v2 slices hold their pages in heap: about 240 MB across the default 32 concurrent slices when runs use
-  # parallelism 100, and up to about 590 MB at parallelism 1000. Size the memory limit and the JVM heap (javaOpts) to
-  # hold it on top of the connector's own footprint, or lower DISCOVERY_SLICE_MAX_CONCURRENT through additionalEnv.
+  # Discovery v2 slices hold their pages in heap. With Core's default 5 MiB result pages that is about 240 MB across the
+  # default 32 concurrent slices when runs use parallelism 100, and about 590 MB at parallelism 1000; with 10 MiB pages
+  # (DISCOVERY_DRAIN_MAX_BYTES on Core) it is about 750 MB at parallelism 1000. Size the memory limit and the JVM heap
+  # (javaOpts) to hold it on top of the connector's own footprint, or lower DISCOVERY_SLICE_MAX_CONCURRENT through
+  # additionalEnv.
   resources: {}
     # We follow recommendations and general guidelines to manage resources from:
     # https://master.sdk.operatorframework.io/docs/best-practices/managing-resources/

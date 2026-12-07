@@ -21,8 +21,8 @@ spec:
   # Old pods first: every old pod is told to stop before a new one starts, so the two overlap only while the old ones
   # shut down, by then out of the Service and refusing new requests. A pod of a release that held Discovery v2 runs in
   # memory refuses the checkpoints a newer pod hands out, so the two must not serve side by side across an upgrade.
-  # Checkpointed runs pause for the gap and continue, because Core retries their calls until a new pod answers; a run
-  # an old pod held in memory ends with that pod.
+  # Checkpointed runs pause for the gap and continue: Core retries their calls, for over an hour by default, until a
+  # new pod answers. A run an old pod held in memory ends with that pod.
   # Not Recreate, which would remove the overlap: Helm 4's server-side apply cannot remove the rollingUpdate block
   # Kubernetes defaulted on deployments created without a strategy, and the API refuses Recreate while it is there.
   strategy:
@@ -50,9 +50,7 @@ spec:
       securityContext: {{- .Values.podSecurityContext | toYaml | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ template "network-discovery-provider.serviceAccountName" . }}
-      {{- with .Values.terminationGracePeriodSeconds }}
-      terminationGracePeriodSeconds: {{ . }}
-      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- if $additionalInitContainers }}
       initContainers:
         {{- $additionalInitContainers | nindent 8 }}

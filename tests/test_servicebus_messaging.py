@@ -20,6 +20,13 @@ def container_env(objects, name):
     return {entry['name']: entry for entry in container.get('env', [])}
 
 
+def monitor_env(objects):
+    workload = object_by_name(objects, 'Deployment', 'core-deployment')
+    container = next(c for c in workload['spec']['template']['spec']['containers']
+                     if c['name'] == 'time-quality-monitor')
+    return {entry['name']: entry for entry in container.get('env', [])}
+
+
 def external_values(**external):
     values = synthetic_values('ilm')
     values['messagingService']['enabled'] = False
@@ -143,6 +150,24 @@ class ServiceBusMessaging(unittest.TestCase):
             env = container_env(objects, deployment)
             self.assert_service_bus_env(env, url=custom)
             self.assertEqual(env['BROKER_AZURE_CLIENT_ID']['value'], deployment.split('-')[0])
+
+    def test_service_bus_reaches_the_time_quality_monitor(self):
+        # A failover URL is for Core's Java client; the monitor's client takes the plain one.
+        values = entra_values()
+        values['timeQualityMonitor'] = {'enabled': True}
+        values['global']['additionalEnv'] = {'variables': [
+            {'name': 'BROKER_URL', 'value': 'failover:(amqps://other:5671)'}]}
+        env = monitor_env(render('ilm', values))
+        self.assert_service_bus_env(env)
+        self.assertEqual(env['BROKER_USERNAME']['valueFrom']['secretKeyRef']['key'],
+                         'messaging.time-quality-monitor.username')
+
+    def test_rabbitmq_leaves_the_time_quality_monitor_unchanged(self):
+        values = external_values()
+        values['timeQualityMonitor'] = {'enabled': True}
+        env = monitor_env(render('ilm', values))
+        for name in SERVICE_BUS_ENV:
+            self.assertNotIn(name, env)
 
     def test_additional_env_name_is_compared_as_rendered(self):
         # The additionalEnv renderer applies tpl to names too.

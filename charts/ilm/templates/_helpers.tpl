@@ -461,11 +461,7 @@ it, so a custom broker URL keeps working and no variable is rendered twice.
 */}}
 {{- define "ilm.messaging.serviceBusEnv" -}}
 {{- if eq (include "ilm.messaging.brokerType" .) "servicebus" -}}
-{{- $host := pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
-{{- $port := pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first -}}
-{{- if not (and $host $port) -}}
-{{- fail "global.messaging.external.host and global.messaging.external.amqp.port are required when the broker type is servicebus" -}}
-{{- end -}}
+{{- $url := include "ilm.messaging.serviceBusUrl" . -}}
 {{- $names := list -}}
 {{- range concat (.Values.global.additionalEnv.variables | default list) (.Values.additionalEnv.variables | default list) -}}
 {{- $names = append $names (tpl (toString (.name | default "")) $) -}}
@@ -476,9 +472,19 @@ it, so a custom broker URL keeps working and no variable is rendered twice.
 {{- end }}
 {{- if not (has "BROKER_URL" $names) }}
 - name: BROKER_URL
-  value: {{ printf "amqps://%s:%v" $host $port | quote }}
+  value: {{ $url | quote }}
 {{- end }}
 {{- end -}}
+{{- end -}}
+
+{{/* The plain AMQPS URL of an external Service Bus namespace. */}}
+{{- define "ilm.messaging.serviceBusUrl" -}}
+{{- $host := pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first -}}
+{{- $port := pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first -}}
+{{- if not (and $host $port) -}}
+{{- fail "global.messaging.external.host and global.messaging.external.amqp.port are required when the broker type is servicebus" -}}
+{{- end -}}
+{{- printf "amqps://%s:%v" $host $port -}}
 {{- end -}}
 
 {{/* Whether the MCP server is installed (global.mcp.enabled). Returns "true" or "". */}}

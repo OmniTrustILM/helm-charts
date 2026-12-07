@@ -498,6 +498,13 @@ spec:
                   key: messaging.time-quality-monitor.password
             - name: BROKER_VIRTUAL_HOST
               value: {{ pluck "virtualHost" .Values.global.messaging .Values.messaging | compact | first | default "/" | quote }}
+            {{- /* The plain URL, never an additionalEnv override: a failover:(...) form is for Core's Java client. */}}
+            {{- if eq (include "ilm.messaging.brokerType" .) "servicebus" }}
+            - name: BROKER_TYPE
+              value: "SERVICEBUS"
+            - name: BROKER_URL
+              value: {{ include "ilm.messaging.serviceBusUrl" . | quote }}
+            {{- end }}
           {{- if .Values.timeQualityMonitor.image.securityContext }}
           securityContext: {{- .Values.timeQualityMonitor.image.securityContext | toYaml | nindent 12 }}
           {{- end }}

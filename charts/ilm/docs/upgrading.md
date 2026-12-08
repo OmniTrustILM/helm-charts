@@ -126,11 +126,17 @@ Two values now describe an external Azure Service Bus: `global.messaging.externa
 
 No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and then remove the messaging usernames and passwords.
 
+### Network discovery provider replicas
+
+The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/network-discovery-provider/README.md#configurable-parameters).
+
+Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
+
 ## To 2.20.0-1
 
 When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.
 
-Plan authentication downtime and follow the [Keycloak upgrade procedure](../../keycloak-internal/README.md#upgrade) using your ILM release name and values. All old Keycloak pods must be stopped and deleted before the new server migrates the database; the Deployment strategy remains unchanged, so an ordinary rolling `helm upgrade` does not provide this barrier. Back up the database after shutdown and restore the original replica count after the upgrade.
+Plan authentication downtime and follow the [Keycloak upgrade procedure](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/keycloak-internal/README.md#upgrade) using your ILM release name and values. All old Keycloak pods must be stopped and deleted before the new server migrates the database; the Deployment strategy remains unchanged, so an ordinary rolling `helm upgrade` does not provide this barrier. Back up the database after shutdown and restore the original replica count after the upgrade.
 
 ## To 2.20.0
 

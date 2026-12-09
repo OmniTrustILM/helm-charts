@@ -132,6 +132,12 @@ The network discovery provider follows `global.replicaCount` again, as the other
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
 
+### OTPKI connector
+
+With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, which works only with OTPKI 2.x. OTPKI 2.x is a fresh installation: an OTPKI 1.0.x installation, and the certificates it issued, need connector 1.1.x, deployed outside this chart.
+
+After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery. See [Upgrading the connector](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/overview#upgrading-the-connector) in the OTPKI connector guide.
+
 ## To 2.20.0-1
 
 When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.

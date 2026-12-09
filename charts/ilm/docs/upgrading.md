@@ -48,7 +48,8 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 ## To 2.21.0
 
 :::warning[Before upgrading]
-With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
+- With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
+- With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
 
 ### Quorum queues
@@ -131,6 +132,13 @@ No action is required: an installation that sets neither value renders as before
 The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/network-discovery-provider/README.md#configurable-parameters).
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
+
+### OTPKI connector
+
+With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, which works only with OTPKI 2.x. OTPKI 2.x is a fresh installation, so the steps depend on the OTPKI that the connector serves:
+
+- **OTPKI 2.x.** After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery. See [Upgrading the connector](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/overview#upgrading-the-connector) in the OTPKI connector guide.
+- **OTPKI 1.0.x.** Before `helm upgrade`, deploy connector 1.1.x outside this chart and change the URL of the OTPKI `Connector` in the platform to that deployment, so that the certificates of the installation stay manageable. Register the chart's connector 2.x by hand under another name, or set `otpkiConnector.enabled: false` if you do not use OTPKI 2.x yet.
 
 ## To 2.20.0-1
 

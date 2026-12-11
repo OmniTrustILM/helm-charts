@@ -19,11 +19,22 @@ helm install --namespace ilm -f ilm-values.yaml --set-file trusted.certificates=
 
 ## It seems that I cannot log in with my generated administrator certificate
 
-When you have installed the ILM using the auto-generated internal admin CA and issued administrator certificate for your registered administrator, it may happen that you override the list of trusted certificates and miss the create internal admin CA certificate. In this case, read the admin CA certificate, include it in the list of trusted certificates, and upgrade the configuration of the ILM. You can use the following command to get the admin CA certificate in PEM format in file `admin-ca-certificate.pem`:
+When you have installed the ILM using the auto-generated internal admin CA and issued administrator certificate for your registered administrator, the internal admin CA must be among the trusted certificates. Chart versions before 2.21.0 dropped it at the next `helm upgrade`. Upgrading to 2.21.0 or later adds it back, and later upgrades keep it.
+
+You can use the following command to get the admin CA certificate in PEM format in file `admin-ca-certificate.pem`, to compare it with the trusted certificates:
 
 ```bash
 kubectl get secrets --namespace ilm admin-ca-keypair -o jsonpath='{.data.tls\.crt}' | base64 --decode > admin-ca-certificate.pem
 ```
+
+## Upgrade failed - conflict on trusted-certificates
+
+With Helm 4, an upgrade of an installation with `registerAdmin.source=generated` can fail with an error that ends in:
+```bash
+Apply failed with 1 conflict: conflict with "kubectl-patch" using v1: .data.ca.crt
+```
+
+After install, the chart's hook adds the internal admin CA to the trusted certificates. Helm 4 applies the chart on the server and does not take over a value that another writer set, so the upgrade stops when the list of trusted certificates or the admin CA has changed since. Run the upgrade again with `--force-conflicts`. From 2.21.0 the chart renders the admin CA into the list itself, so the upgrade keeps it; with earlier versions `--force-conflicts` drops it.
 
 ## Upgrade failed - invalid: spec.selector
 

@@ -62,6 +62,18 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+The register-admin hook is the only workload of the chart that calls the Kubernetes API, so it runs under its own
+account. Core keeps the account above, which carries serviceAccount.annotations, without the hook's rights.
+*/}}
+{{- define "ilm.registerAdmin.hook" -}}
+{{- if and .Values.registerAdmin.enabled (eq .Values.registerAdmin.source "generated") }}true{{ end }}
+{{- end }}
+
+{{- define "ilm.registerAdmin.serviceAccountName" -}}
+ilm-register-admin-sa
+{{- end }}
+
+{{/*
 Resolve the effective Core workload type, applying the default once.
 Consumed by core-deployment.yaml and NOTES.txt so the default lives in a single place.
 */}}

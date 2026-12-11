@@ -22,7 +22,7 @@ spec:
         helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
     spec:
       {{- include "ilm.imagePullSecrets" . | indent 6 }}
-      serviceAccountName: {{ include "ilm.serviceAccountName" . }}
+      serviceAccountName: {{ include "ilm.registerAdmin.serviceAccountName" . }}
       restartPolicy: Never
       containers:
         - name: {{ $jobName }}
@@ -34,6 +34,10 @@ spec:
           {{- if .Values.kubectl.image.command }}
           command: {{- include "ilm.kubectl.image.command" . | nindent 12 }}
           {{- else }}
+          {{- /*
+          The kubectl image enables the OpenSSL FIPS provider in its default configuration, and the FIPS provider has no
+          PKCS12KDF, so pkcs12 -export fails to compute the MAC. The export runs without that configuration.
+          */}}
           command:
             - /bin/sh
             - -c
@@ -44,7 +48,7 @@ spec:
               kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }} &&
             {{- if not (lookup "v1" "Secret" .Release.Namespace "admin-secret") }}
               PASS={{ randAlphaNum 20 }} &&
-              openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
+              OPENSSL_CONF=/dev/null openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
               kubectl create secret generic admin-secret --from-file=pkcs12=/tmp/admin.p12 --from-literal=password=$PASS
             {{- end }}
           {{- end }}

@@ -132,6 +132,14 @@ The network discovery provider follows `global.replicaCount` again, as the other
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
 
+### Generated administrator certificate
+
+With `registerAdmin.source=generated`, upgrades now keep the internal admin CA among the trusted certificates. Earlier versions dropped it at the next upgrade, after which the Ingress refused the generated administrator certificate; this upgrade adds it back. With Helm 4, the upgrade can stop on a conflict over the trusted certificates; see [Upgrade failed - conflict on trusted-certificates](./troubleshooting.md#upgrade-failed---conflict-on-trusted-certificates).
+
+Installations with `registerAdmin.source=generated` also failed in the post-install hook: the bundled kubectl image could not create the administrator's PKCS#12 file, so the `admin-secret` Secret was missing. Installs now complete. An upgrade does not create the missing Secret; take the administrator's certificate and key from the `admin-certificate-secret` Secret instead.
+
+Core does not call the Kubernetes API, and its ServiceAccount is no longer bound to the chart's Role. The Role is rendered only with `registerAdmin.source=generated`, for the hook that registers the generated administrator, which now runs under its own ServiceAccount. If containers you add to Core's pod call the Kubernetes API, bind the rights they need to Core's ServiceAccount yourself.
+
 ## To 2.20.0-1
 
 When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.

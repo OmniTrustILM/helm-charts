@@ -1,4 +1,4 @@
-{{- if and (.Values.registerAdmin.enabled) (eq .Values.registerAdmin.source "generated") }}
+{{- if include "ilm.registerAdmin.hook" . }}
 {{- $jobName := "register-admin-job" }}
 apiVersion: batch/v1
 kind: Job
@@ -35,8 +35,10 @@ spec:
           command: {{- include "ilm.kubectl.image.command" . | nindent 12 }}
           {{- else }}
           {{- /*
-          The kubectl image enables the OpenSSL FIPS provider in its default configuration, and the FIPS provider has no
-          PKCS12KDF, so pkcs12 -export fails to compute the MAC. The export runs without that configuration.
+          The kubectl image's default OpenSSL configuration enables the FIPS provider, which has no PKCS12KDF, so
+          pkcs12 -export cannot compute the MAC; OPENSSL_CONF=/dev/null skips that configuration.
+          admin-secret outlives an uninstall, so the PKCS#12 is created only when it is missing; the && stays inside that
+          condition so that the script ends cleanly either way.
           */}}
           command:
             - /bin/sh
@@ -45,8 +47,8 @@ spec:
               cat /opt/trusted-certs/cert-admin-ca.pem >> /tmp/new-trust.pem &&
               cat /opt/ilm/trusted-certificates.pem >> /tmp/new-trust.pem &&
               kubectl patch secret trusted-certificates -p='{"data":{"ca.crt": "'$( cat /tmp/new-trust.pem | base64 -w 0 )'"}}' &&
-              kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }} &&
-            {{- if not (lookup "v1" "Secret" .Release.Namespace "admin-secret") }}
+              kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }}
+            {{- if not (lookup "v1" "Secret" .Release.Namespace "admin-secret") }} &&
               PASS={{ randAlphaNum 20 }} &&
               OPENSSL_CONF=/dev/null openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
               kubectl create secret generic admin-secret --from-file=pkcs12=/tmp/admin.p12 --from-literal=password=$PASS

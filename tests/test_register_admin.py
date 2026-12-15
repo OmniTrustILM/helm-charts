@@ -1,11 +1,62 @@
 """Render the generated-administrator setup: the hook's own account and rights, and the trusted-certificates Secret."""
 import base64
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
-from helm_render import object_by_name, render, synthetic_values
+import yaml
 
+from helm_render import HELM, ROOT, object_by_name, render, synthetic_values
+
+HOOK = 'czertainly-develop-register-admin-job'
 HOOK_ACCOUNT = 'ilm-register-admin-sa'
 TRUSTED = '-----BEGIN CERTIFICATE-----\nSYNTHETIC\n-----END CERTIFICATE-----\n'
+ADMIN_CA = '-----BEGIN CERTIFICATE-----\nADMIN-CA\n-----END CERTIFICATE-----\n'
+LOOKED_UP = ('hooks/register-admin-job.yaml', 'trusted-certificates-secret.yaml')
+
+
+def render_with_secrets(setup, secrets, *, upgrade):
+    """Render the templates that call lookup, answering it from `secrets` (name -> data) as a cluster would.
+
+    helm template has no cluster, so lookup returns nothing there: the templates are copied into a bare chart with each
+    lookup of a Secret replaced by the Secret given here, or by nothing when it is absent.
+    """
+    with tempfile.TemporaryDirectory(prefix='ilm-lookup-') as tmp:
+        chart = Path(tmp) / 'ilm'
+        shutil.copytree(ROOT / 'charts' / 'ilm-lib' / 'templates', chart / 'templates')
+        shutil.copy(ROOT / 'charts' / 'ilm' / 'templates' / '_helpers.tpl', chart / 'templates')
+        (chart / 'Chart.yaml').write_text('apiVersion: v2\nname: ilm\nversion: 0.0.0\n')
+        for name in LOOKED_UP:
+            source = (ROOT / 'charts' / 'ilm' / 'templates' / name).read_text()
+            for secret in ('admin-ca-keypair', 'admin-secret'):
+                data = ' '.join(f'"{key}" "{value}"' for key, value in secrets.get(secret, {}).items())
+                answer = f'(dict "data" (dict {data}))' if secret in secrets else '(dict)'
+                source = source.replace(f'(lookup "v1" "Secret" .Release.Namespace "{secret}")', answer)
+            assert '(lookup ' not in source, f'{name} has a lookup this test does not answer'
+            (chart / 'templates' / Path(name).name).write_text(source)
+        inputs = chart / 'test-values.yaml'
+        inputs.write_text(yaml.safe_dump(setup))
+        command = [HELM, 'template', 'czertainly-develop', str(chart), '--namespace', 'czertainly-develop',
+                   '-f', str(ROOT / 'charts' / 'ilm' / 'values.yaml'), '-f', str(inputs)]
+        result = subprocess.run(command + (['--is-upgrade'] if upgrade else []), capture_output=True, text=True)
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    return [obj for obj in yaml.safe_load_all(result.stdout) if obj]
+
+
+def keypair(certificate=ADMIN_CA):
+    return {'admin-ca-keypair': {'tls.crt': base64.b64encode(certificate.encode()).decode()}}
+
+
+def trusted_certificates(objects):
+    secret = object_by_name(objects, 'Secret', 'trusted-certificates')
+    return base64.b64decode(secret['data']['ca.crt']).decode()
+
+
+def hook_script(objects):
+    return object_by_name(objects, 'Job', HOOK)['spec']['template']['spec']['containers'][0]['command'][2]
 
 
 def values(source='generated', enabled=True, workload='Deployment'):
@@ -23,7 +74,7 @@ def named(objects, kind):
 class RegisterAdminTest(unittest.TestCase):
     def test_hook_runs_under_its_own_account(self):
         objects = render('ilm', values())
-        hook = object_by_name(objects, 'Job', 'czertainly-develop-register-admin-job')
+        hook = object_by_name(objects, 'Job', HOOK)
         self.assertEqual(hook['spec']['template']['spec']['serviceAccountName'], HOOK_ACCOUNT)
         self.assertIn(HOOK_ACCOUNT, named(objects, 'ServiceAccount'))
         binding = object_by_name(objects, 'RoleBinding', 'ilm-role-binding')
@@ -50,22 +101,47 @@ class RegisterAdminTest(unittest.TestCase):
 
     def test_hook_may_restart_a_statefulset(self):
         objects = render('ilm', values(workload='StatefulSet'))
-        hook = object_by_name(objects, 'Job', 'czertainly-develop-register-admin-job')
-        self.assertIn('rollout restart statefulset/core', hook['spec']['template']['spec']['containers'][0]['command'][2])
+        self.assertIn('rollout restart statefulset/core', hook_script(objects))
         role = object_by_name(objects, 'Role', 'ilm-role')
-        self.assertTrue(any('apps' in rule['apiGroups'] and 'statefulsets' in rule['resources']
-                            and 'patch' in rule['verbs'] for rule in role['rules']))
+        rules = [rule for rule in role['rules'] if 'statefulsets' in rule['resources']]
+        self.assertEqual(rules, [{'apiGroups': ['apps'], 'resources': ['statefulsets'], 'verbs': ['get', 'patch']}])
 
     def test_hook_exports_the_pkcs12_without_the_fips_configuration(self):
         # The kubectl image's default OpenSSL configuration enables FIPS, which has no PKCS12KDF for the MAC.
-        hook = object_by_name(render('ilm', values()), 'Job', 'czertainly-develop-register-admin-job')
-        self.assertIn('OPENSSL_CONF=/dev/null openssl pkcs12 -export',
-                      hook['spec']['template']['spec']['containers'][0]['command'][2])
+        self.assertIn('OPENSSL_CONF=/dev/null openssl pkcs12 -export', hook_script(render('ilm', values())))
+
+    def test_hook_script_chains_every_command_with_or_without_admin_secret(self):
+        # admin-secret outlives an uninstall, so a reinstall renders the script without the PKCS#12 export.
+        for secrets in ({}, {'admin-secret': {'password': 'eA=='}}):
+            with self.subTest(admin_secret=bool(secrets)):
+                script = hook_script(render_with_secrets(values(), secrets, upgrade=False))
+                lines = [line.strip() for line in script.strip().splitlines()]
+                self.assertTrue(all(line.endswith('&&') for line in lines[:-1]), script)
+                self.assertFalse(lines[-1].endswith('&&'), script)
+                self.assertEqual(not secrets, 'pkcs12 -export' in script)
+
+    def test_hook_writes_the_admin_ca_before_the_trusted_certificates(self):
+        script = hook_script(render('ilm', values()))
+        self.assertLess(script.index('/opt/trusted-certs/cert-admin-ca.pem'),
+                        script.index('/opt/ilm/trusted-certificates.pem'))
 
     def test_trusted_certificates_render_the_values_without_a_cluster(self):
-        # lookup finds no admin-ca-keypair here, as on install: the hook adds the administrator CA afterwards.
-        secret = object_by_name(render('ilm', values()), 'Secret', 'trusted-certificates')
-        self.assertEqual(base64.b64decode(secret['data']['ca.crt']).decode(), TRUSTED)
+        self.assertEqual(trusted_certificates(render('ilm', values())), TRUSTED)
+
+    def test_upgrade_renders_the_bytes_the_hook_wrote(self):
+        objects = render_with_secrets(values(), keypair(), upgrade=True)
+        self.assertEqual(trusted_certificates(objects), ADMIN_CA + TRUSTED)
+
+    def test_install_renders_the_values_over_a_leftover_keypair(self):
+        # The hook adds the CA after install; rendering it as well would put it in the list twice.
+        objects = render_with_secrets(values(), keypair(), upgrade=False)
+        self.assertEqual(trusted_certificates(objects), TRUSTED)
+
+    def test_no_admin_ca_without_the_hook(self):
+        for setup in (values(source='external'), values(enabled=False)):
+            with self.subTest(registerAdmin=setup['registerAdmin']):
+                objects = render_with_secrets(setup, keypair(), upgrade=True)
+                self.assertEqual(trusted_certificates(objects), TRUSTED)
 
 
 if __name__ == '__main__':

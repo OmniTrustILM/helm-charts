@@ -136,9 +136,9 @@ Those replicas must run provider 1.8.0 or later. If your values pin `networkDisc
 
 With `registerAdmin.source=generated`, upgrades now keep the internal admin CA among the trusted certificates. Earlier versions dropped it at the next upgrade, after which the Ingress refused the generated administrator certificate; this upgrade adds it back. With Helm 4, the upgrade can stop on a conflict over the trusted certificates; see [Upgrade failed - conflict on trusted-certificates](./troubleshooting.md#upgrade-failed---conflict-on-trusted-certificates).
 
-Installations with `registerAdmin.source=generated` also failed in the post-install hook: the bundled kubectl image could not create the administrator's PKCS#12 file, so the `admin-secret` Secret was missing. Installs now complete. An upgrade does not create the missing Secret; take the administrator's certificate and key from the `admin-certificate-secret` Secret instead.
+Installations with `registerAdmin.source=generated` also failed in the post-install hook: the bundled kubectl image could not create the administrator's PKCS#12 file, so the `admin-secret` Secret was missing. Installs now complete. An upgrade does not create the missing Secret; build the PKCS#12 file from `tls.crt` and `tls.key` of the `admin-certificate-secret` Secret instead.
 
-Core does not call the Kubernetes API, and its ServiceAccount is no longer bound to the chart's Role. The Role is rendered only with `registerAdmin.source=generated`, for the hook that registers the generated administrator, which now runs under its own ServiceAccount. If containers you add to Core's pod call the Kubernetes API, bind the rights they need to Core's ServiceAccount yourself.
+Core's ServiceAccount is no longer bound to the chart's Role, since Core does not call the Kubernetes API. The Role now renders only with `registerAdmin.enabled` and `registerAdmin.source=generated`, bound to `ilm-register-admin-sa`, the ServiceAccount the administrator registration hook now runs under. If containers you add to Core's pod call the Kubernetes API, bind the rights they need to Core's ServiceAccount yourself.
 
 ## To 2.20.0-1
 

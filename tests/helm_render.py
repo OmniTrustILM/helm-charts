@@ -1,4 +1,4 @@
-"""Temporary chart renders with deterministic synthetic inputs; only the MCP chart is fetched from a registry."""
+"""Temporary chart renders with deterministic synthetic inputs; only charts released from other repositories are fetched from a registry."""
 import atexit
 import base64
 import copy
@@ -102,6 +102,11 @@ def _fetch_oci(dependency, target):
 @lru_cache(maxsize=None)
 def _build(chart, baseline):
     path = _tree(baseline) / 'charts' / chart
+    if not path.exists():
+        # Released from its own repository: the umbrella's dependency names the registry and the version.
+        umbrella = yaml.safe_load((path.parent / 'ilm' / 'Chart.yaml').read_text())
+        _fetch_oci(next(d for d in umbrella['dependencies'] if d['name'] == chart), path)
+        return path
     metadata = yaml.safe_load((path / 'Chart.yaml').read_text())
     for dependency in metadata.get('dependencies', []):
         repository = dependency.get('repository', '')

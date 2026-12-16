@@ -15,9 +15,6 @@ helm dependency update charts/auth-opa-policies --skip-refresh
 echo "Updating dependencies for auth-service..."
 helm dependency update charts/auth-service --skip-refresh
 
-echo "Updating dependencies for common-credential-provider..."
-helm dependency update charts/common-credential-provider --skip-refresh
-
 echo "Updating dependencies for cryptosense-discovery-provider..."
 helm dependency update charts/cryptosense-discovery-provider --skip-refresh
 
@@ -81,7 +78,7 @@ helm dependency update charts/timestamp-formatting-connector --skip-refresh
 echo "Updating dependencies for provisioning-rabbitmq..."
 helm dependency update charts/provisioning-rabbitmq --skip-refresh
 
-# finally, update ilm umbrella chart; this also pulls mcp-server, which is released from another
-# repository, from the registry
+# finally, update ilm umbrella chart; this also pulls common-credential-provider and mcp-server, which
+# are released from their own repositories, from the registry
 echo "Updating dependencies for ilm..."
 helm dependency update charts/ilm --skip-refresh

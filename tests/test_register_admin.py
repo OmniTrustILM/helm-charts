@@ -137,11 +137,14 @@ class RegisterAdminTest(unittest.TestCase):
         objects = render_with_secrets(values(), keypair(), upgrade=False)
         self.assertEqual(trusted_certificates(objects), TRUSTED)
 
-    def test_no_admin_ca_without_the_hook(self):
-        for setup in (values(source='external'), values(enabled=False)):
-            with self.subTest(registerAdmin=setup['registerAdmin']):
-                objects = render_with_secrets(setup, keypair(), upgrade=True)
-                self.assertEqual(trusted_certificates(objects), TRUSTED)
+    def test_upgrade_keeps_the_admin_ca_after_registration_is_disabled(self):
+        # The documented adoption setting turns registration off; the administrator registered earlier still signs in.
+        objects = render_with_secrets(values(enabled=False), keypair(), upgrade=True)
+        self.assertEqual(trusted_certificates(objects), ADMIN_CA + TRUSTED)
+
+    def test_no_admin_ca_with_an_external_certificate(self):
+        objects = render_with_secrets(values(source='external'), keypair(), upgrade=True)
+        self.assertEqual(trusted_certificates(objects), TRUSTED)
 
 
 if __name__ == '__main__':

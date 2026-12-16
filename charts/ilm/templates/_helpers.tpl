@@ -62,8 +62,7 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Non-empty when the register-admin hook renders. Gates the hook, its ServiceAccount, Role and RoleBinding, and the
-administrator CA in trusted-certificates.
+Non-empty when the register-admin hook renders. Gates the hook, its ServiceAccount, Role and RoleBinding.
 */}}
 {{- define "ilm.registerAdmin.hook" -}}
 {{- if and .Values.registerAdmin.enabled (eq .Values.registerAdmin.source "generated") }}true{{ end }}

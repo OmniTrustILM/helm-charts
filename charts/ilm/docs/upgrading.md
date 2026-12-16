@@ -49,6 +49,8 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 
 :::warning[Before upgrading]
 With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
+
+With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
 :::
 
 ### Quorum queues
@@ -131,6 +133,26 @@ No action is required: an installation that sets neither value renders as before
 The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/network-discovery-provider/README.md#configurable-parameters).
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
+
+### Common Credential Provider 1.5.0
+
+The connector's 1.5.0 release adds the secret namespace to the primary key of its database table when it starts. A 1.4.x pod must not run beside it, because it reads and deletes secrets without the namespace. Stop every 1.4.x pod right before `helm upgrade`, after the queue conversion when you run it:
+
+```bash
+kubectl scale deployment common-credential-provider-deployment --replicas=0 --namespace <namespace>
+kubectl wait --for=delete pod -l app.kubernetes.io/name=common-credential-provider,pod-template-hash --timeout=120s --namespace <namespace>
+```
+
+Use your own name in the selector if you changed `commonCredentialProvider.nameOverride`. When several installations share the database, stop the connector in each of them before you upgrade the first one.
+
+`helm upgrade` starts the connector again with its configured replica count. Until then, credentials and secrets it provides are not available. If Argo CD or another tool syncs the release, turn its automatic sync off first, so that it does not start the 1.4.x pods again. For the same reason, do not use `--atomic` (`--rollback-on-failure` in Helm 4) for this upgrade, and do not roll back once 1.5.0 has started: to return to 1.4.x, restore the database backup first.
+
+Its chart is now released from the [connector's repository](https://github.com/OmniTrustILM/common-credential-provider/tree/main/deploy/charts/common-credential-provider). The values under `commonCredentialProvider` keep their names, except that the `autoscaling` block is gone: the chart always sets the replica count, also when a HorizontalPodAutoscaler of your own scales the connector. The resource names and selectors are unchanged.
+
+- Pass your values with `-f` rather than `--reuse-values`, which carries over the old chart's defaults, the 1.4.0 image tag among them.
+- `global.replicaCount: 0` now applies to the connector too; before, it fell back to one replica.
+- If your values pin `commonCredentialProvider.image.tag` or `commonCredentialProvider.image.digest` to a 1.4.x image, remove the pin in the same upgrade.
+- Do not set the new value `commonCredentialProvider.encryptionKey.existingSecret` during this upgrade unless the Secret holds exactly the key the connector already uses. An installation that never set `ENCRYPTION_KEY` uses the connector's built-in key, and a different key makes its stored secrets unreadable. See [Encryption key](https://github.com/OmniTrustILM/common-credential-provider/blob/main/docs/site/deployment.md#encryption-key).
 
 ### Generated administrator certificate
 

@@ -31,7 +31,7 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 - [FE Administrator](charts/fe-administrator)
 
 **Connectors**
-- [Common Credential Provider](charts/common-credential-provider)
+- [Common Credential Provider](https://github.com/OmniTrustILM/common-credential-provider/tree/main/deploy/charts/common-credential-provider)
 - [EJBCA NG Connector](charts/ejbca-ng-connector)
 - [PyADCS Connector](charts/pyadcs-connector)
 - [HashiCorp Vault Connector](charts/hashicorp-vault-connector)

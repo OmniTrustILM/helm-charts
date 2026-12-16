@@ -450,8 +450,8 @@ same reason Service Bus needs the global external switch rather than Core's own.
 {{- end -}}
 
 {{/*
-Whether Core and the scheduler authenticate to an external Service Bus with Entra ID rather than with the broker
-credentials. Returns "true" or "".
+Whether Core, the scheduler and the time-quality monitor authenticate to an external Service Bus with Entra ID rather
+than with the broker credentials. Returns "true" or "".
 */}}
 {{- define "ilm.messaging.entraId" -}}
 {{- $type := include "ilm.messaging.brokerType" . -}}
@@ -533,7 +533,9 @@ start only with Entra ID settings of its own.
 {{- $kept = append $kept . -}}
 {{- end -}}
 {{- end -}}
+{{- if $kept -}}
 {{- toYaml $kept -}}
+{{- end -}}
 {{- if $variables }}
 {{ include "ilm-lib.customizations.render.yaml" (dict "parts" (list $variables) "context" $ctx) }}
 {{- end -}}

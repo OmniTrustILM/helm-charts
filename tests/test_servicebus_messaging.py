@@ -10,14 +10,17 @@ SERVICE_BUS_ENV = ('BROKER_TYPE', 'BROKER_URL')
 CREDENTIAL_KEYS = ('messaging.username', 'messaging.password', 'messaging.core.username', 'messaging.core.password')
 
 
-def container_env(objects, name):
-    workload = object_by_name(objects, 'Deployment', name + '-deployment')
-    container = next(c for c in workload['spec']['template']['spec']['containers'] if c['name'] == name)
+def env_by_name(container):
     names = [entry['name'] for entry in container.get('env', [])]
     duplicates = {n for n in names if names.count(n) > 1}
     if duplicates:
-        raise AssertionError(f'{name} renders {sorted(duplicates)} more than once')
+        raise AssertionError(f"{container['name']} renders {sorted(duplicates)} more than once")
     return {entry['name']: entry for entry in container.get('env', [])}
+
+
+def container_env(objects, name):
+    workload = object_by_name(objects, 'Deployment', name + '-deployment')
+    return env_by_name(next(c for c in workload['spec']['template']['spec']['containers'] if c['name'] == name))
 
 
 def monitor_container(objects):
@@ -26,11 +29,7 @@ def monitor_container(objects):
 
 
 def monitor_env(objects):
-    names = [entry['name'] for entry in monitor_container(objects).get('env', [])]
-    duplicates = {n for n in names if names.count(n) > 1}
-    if duplicates:
-        raise AssertionError(f'time-quality-monitor renders {sorted(duplicates)} more than once')
-    return {entry['name']: entry for entry in monitor_container(objects).get('env', [])}
+    return env_by_name(monitor_container(objects))
 
 
 MONITOR_KEYS = ('messaging.time-quality-monitor.username', 'messaging.time-quality-monitor.password')
@@ -234,6 +233,16 @@ class ServiceBusMessaging(unittest.TestCase):
         self.assertEqual(env['LOG_LEVEL']['value'], 'DEBUG')
         self.assertEqual(monitor_container(objects)['envFrom'], [{'configMapRef': {'name': 'monitor-settings'}},
                                                                  {'secretRef': {'name': 'monitor-secrets'}}])
+
+    def test_time_quality_monitor_additional_env_can_replace_every_variable(self):
+        values = external_values(brokerType='servicebus')
+        names = ('LISTEN_PORT', 'LOG_LEVEL', 'BROKER_HOST', 'BROKER_PORT', 'BROKER_USERNAME', 'BROKER_PASSWORD',
+                 'BROKER_VIRTUAL_HOST', 'BROKER_TYPE', 'BROKER_URL')
+        values['timeQualityMonitor'] = {'enabled': True, 'additionalEnv': {
+            'variables': [{'name': name, 'value': 'custom'} for name in names]}}
+        env = monitor_env(render('ilm', values))
+        self.assertEqual(sorted(env), sorted(names))
+        self.assertTrue(all(entry['value'] == 'custom' for entry in env.values()))
 
     def test_rabbitmq_leaves_the_time_quality_monitor_unchanged(self):
         values = external_values()

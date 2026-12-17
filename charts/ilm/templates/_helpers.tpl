@@ -62,6 +62,21 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Non-empty when the register-admin hook renders. Gates the hook, its ServiceAccount, Role and RoleBinding.
+*/}}
+{{- define "ilm.registerAdmin.hook" -}}
+{{- if and .Values.registerAdmin.enabled (eq .Values.registerAdmin.source "generated") }}true{{ end }}
+{{- end }}
+
+{{/*
+The register-admin hook calls the Kubernetes API, so it runs under its own account. Core's account
+(ilm.serviceAccountName, which carries serviceAccount.annotations) gets none of the hook's rights.
+*/}}
+{{- define "ilm.registerAdmin.serviceAccountName" -}}
+ilm-register-admin-sa
+{{- end }}
+
+{{/*
 Resolve the effective Core workload type, applying the default once.
 Consumed by core-deployment.yaml and NOTES.txt so the default lives in a single place.
 */}}

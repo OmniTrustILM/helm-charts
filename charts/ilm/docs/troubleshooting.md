@@ -19,11 +19,26 @@ helm install --namespace ilm -f ilm-values.yaml --set-file trusted.certificates=
 
 ## It seems that I cannot log in with my generated administrator certificate
 
-When you have installed the ILM using the auto-generated internal admin CA and issued administrator certificate for your registered administrator, it may happen that you override the list of trusted certificates and miss the create internal admin CA certificate. In this case, read the admin CA certificate, include it in the list of trusted certificates, and upgrade the configuration of the ILM. You can use the following command to get the admin CA certificate in PEM format in file `admin-ca-certificate.pem`:
+With `registerAdmin.source=generated`, the internal admin CA must be among the trusted certificates. To check, save the admin CA certificate to `admin-ca-certificate.pem` and compare it with the trusted certificates:
 
 ```bash
 kubectl get secrets --namespace ilm admin-ca-keypair -o jsonpath='{.data.tls\.crt}' | base64 --decode > admin-ca-certificate.pem
+kubectl get secrets --namespace ilm trusted-certificates -o jsonpath='{.data.ca\.crt}' | base64 --decode
 ```
+
+When the admin CA is missing, run `helm upgrade` with your values: from 2.21.0 the upgrade adds it back, see [Generated administrator certificate](./upgrading.md#generated-administrator-certificate). When you render the chart without access to the cluster, for example with `helm template`, the chart cannot read the admin CA; add it to `trusted.certificates` yourself.
+
+## Upgrade failed - conflict on trusted-certificates
+
+With Helm 4, an upgrade of an installation with `registerAdmin.source=generated` can fail with an error that ends in:
+```bash
+Apply failed with 1 conflict: conflict with "kubectl-patch" using v1: .data.ca.crt
+```
+
+After install, the chart's hook adds the internal admin CA to the trusted certificates. A release installed with Helm 4 is applied on the server, and Helm does not overwrite a value that another writer set unless you pass `--force-conflicts`:
+
+- From 2.21.0 the chart renders the admin CA into the list itself, so an upgrade stops only when the trusted certificates or the admin CA changed since the hook set them. Run the upgrade again with `--force-conflicts`; it keeps the admin CA.
+- With a chart version before 2.21.0, every upgrade stops, and `--force-conflicts` drops the admin CA. Upgrade to 2.21.0 or later instead.
 
 ## Upgrade failed - invalid: spec.selector
 

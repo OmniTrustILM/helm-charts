@@ -154,6 +154,14 @@ Its chart is now released from the [connector's repository](https://github.com/O
 - If your values pin `commonCredentialProvider.image.tag` or `commonCredentialProvider.image.digest` to a 1.4.x image, remove the pin in the same upgrade.
 - Do not set the new value `commonCredentialProvider.encryptionKey.existingSecret` during this upgrade unless the Secret holds exactly the key the connector already uses. An installation that never set `ENCRYPTION_KEY` uses the connector's built-in key, and a different key makes its stored secrets unreadable. See [Encryption key](https://github.com/OmniTrustILM/common-credential-provider/blob/main/docs/site/deployment.md#encryption-key).
 
+### Generated administrator certificate
+
+With `registerAdmin.source=generated`, upgrades now keep the internal admin CA among the trusted certificates. Earlier versions dropped it at the next upgrade, after which the Ingress refused the generated administrator certificate; this upgrade adds it back. With Helm 4, the upgrade can stop on a conflict over the trusted certificates; see [Upgrade failed - conflict on trusted-certificates](./troubleshooting.md#upgrade-failed---conflict-on-trusted-certificates).
+
+Installations with `registerAdmin.source=generated` also failed in the post-install hook: the bundled kubectl image could not create the administrator's PKCS#12 file, so the `admin-secret` Secret was missing. Installs now complete. An upgrade does not create the missing Secret; build the PKCS#12 file from `tls.crt` and `tls.key` of the `admin-certificate-secret` Secret instead.
+
+Core's ServiceAccount is no longer bound to the chart's Role, since Core does not call the Kubernetes API. The Role now renders only with `registerAdmin.enabled` and `registerAdmin.source=generated`, bound to `ilm-register-admin-sa`, the ServiceAccount the administrator registration hook now runs under. If containers you add to Core's pod call the Kubernetes API, bind the rights they need to Core's ServiceAccount yourself.
+
 ## To 2.20.0-1
 
 When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.

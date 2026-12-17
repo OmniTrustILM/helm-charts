@@ -48,9 +48,9 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 ## To 2.21.0
 
 :::warning[Before upgrading]
-With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
-
-With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
+- With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
+- With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
+- With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
 
 ### Quorum queues
@@ -161,6 +161,13 @@ With `registerAdmin.source=generated`, upgrades now keep the internal admin CA a
 Installations with `registerAdmin.source=generated` also failed in the post-install hook: the bundled kubectl image could not create the administrator's PKCS#12 file, so the `admin-secret` Secret was missing. Installs now complete. An upgrade does not create the missing Secret; build the PKCS#12 file from `tls.crt` and `tls.key` of the `admin-certificate-secret` Secret instead.
 
 Core's ServiceAccount is no longer bound to the chart's Role, since Core does not call the Kubernetes API. The Role now renders only with `registerAdmin.enabled` and `registerAdmin.source=generated`, bound to `ilm-register-admin-sa`, the ServiceAccount the administrator registration hook now runs under. If containers you add to Core's pod call the Kubernetes API, bind the rights they need to Core's ServiceAccount yourself.
+
+### OTPKI connector
+
+With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, which works only with OTPKI 2.x. OTPKI 2.x is a fresh installation, so the steps depend on the OTPKI that the connector serves:
+
+- **OTPKI 2.x.** After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery. See [Upgrading the connector](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/overview#upgrading-the-connector) in the OTPKI connector guide.
+- **OTPKI 1.0.x.** Before `helm upgrade`, deploy connector 1.1.x outside this chart and change the URL of the OTPKI `Connector` in the platform to that deployment, so that the certificates of the installation stay manageable. Deploy it in another namespace, for example with the standalone `otpki-connector` chart at version 1.1.0, whose resource names are the same as this release's; the URL is then `http://otpki-connector-service.<namespace>:8080`. Keep the login password key setting of the chart's connector, `otpkiConnector.otpki.loginPasswordKey` or the Secret named in `otpkiConnector.existingSecret` copied to that namespace: any other setting makes renewal fail for every existing end entity, see [Password configuration](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/configure-profiles#password-configuration). Register the chart's connector 2.x by hand under another name, or set `otpkiConnector.enabled: false` if you do not use OTPKI 2.x yet.
 
 ## To 2.20.0-1
 

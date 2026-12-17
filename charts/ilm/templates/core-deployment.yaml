@@ -474,39 +474,12 @@ spec:
           args: {{- include "ilm.timeQualityMonitor.image.args" . | nindent 12 }}
           {{- end }}
           env:
-            - name: LISTEN_PORT
-              value: {{ $tqmPort | quote }}
-            - name: LOG_LEVEL
-              value: {{ .Values.timeQualityMonitor.logging.level | quote }}
-            - name: BROKER_HOST
-              valueFrom:
-                configMapKeyRef:
-                  name: messaging-configmap
-                  key: messaging.host
-            - name: BROKER_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: messaging-configmap
-                  key: messaging.amqp.port
-            - name: BROKER_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "ilm.messagingSecretName" . | quote }}
-                  key: messaging.time-quality-monitor.username
-            - name: BROKER_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "ilm.messagingSecretName" . | quote }}
-                  key: messaging.time-quality-monitor.password
-            - name: BROKER_VIRTUAL_HOST
-              value: {{ pluck "virtualHost" .Values.global.messaging .Values.messaging | compact | first | default "/" | quote }}
-            {{- /* The plain URL, never an additionalEnv override: a failover:(...) form is for Core's Java client. */}}
-            {{- if eq (include "ilm.messaging.brokerType" .) "servicebus" }}
-            - name: BROKER_TYPE
-              value: "SERVICEBUS"
-            - name: BROKER_URL
-              value: {{ include "ilm.messaging.serviceBusUrl" . | quote }}
-            {{- end }}
+            {{- include "ilm.timeQualityMonitor.env" (dict "context" . "port" $tqmPort) | nindent 12 }}
+          {{- $tqmEnvFrom := include "ilm.timeQualityMonitor.envFrom" . }}
+          {{- if $tqmEnvFrom }}
+          envFrom:
+            {{- $tqmEnvFrom | indent 12 }}
+          {{- end }}
           {{- if .Values.timeQualityMonitor.image.securityContext }}
           securityContext: {{- .Values.timeQualityMonitor.image.securityContext | toYaml | nindent 12 }}
           {{- end }}

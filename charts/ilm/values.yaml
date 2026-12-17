@@ -66,9 +66,9 @@ global:
       enabled: false
       # Dialect of the external broker: rabbitmq or servicebus (Azure Service Bus). Empty means rabbitmq.
       brokerType: ""
-      # How Core and the scheduler authenticate to an external Service Bus: credentials (the SAS key name and key as
-      # the messaging username and password) or entraId (Entra ID, set up through Core's and the scheduler's
-      # additionalEnv). Empty means credentials.
+      # How Core, the scheduler and the time-quality monitor authenticate to an external Service Bus: credentials (the
+      # SAS key name and key as the messaging username and password) or entraId (Entra ID, set up through Core's, the
+      # scheduler's and timeQualityMonitor's additionalEnv). Empty means credentials.
       authentication: ""
       host: ""
       amqp:
@@ -532,6 +532,13 @@ timeQualityMonitor:
       # limits: {}
   logging:
     level: INFO
+  # Environment of the sidecar alone, in the form of Core's additionalEnv. With
+  # global.messaging.external.authentication: entraId it carries the monitor's Entra ID settings
+  # (BROKER_AZURE_*); global.additionalEnv and Core's additionalEnv do not reach the sidecar.
+  additionalEnv:
+    variables: []
+    configMaps: []
+    secrets: []
 
 # customization of the chart
 initContainers: []

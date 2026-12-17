@@ -104,7 +104,8 @@ class RegisterAdminTest(unittest.TestCase):
         self.assertIn('rollout restart statefulset/core', hook_script(objects))
         role = object_by_name(objects, 'Role', 'ilm-role')
         rules = [rule for rule in role['rules'] if 'statefulsets' in rule['resources']]
-        self.assertEqual(rules, [{'apiGroups': ['apps'], 'resources': ['statefulsets'], 'verbs': ['get', 'patch']}])
+        self.assertEqual(rules, [{'apiGroups': ['apps'], 'resources': ['statefulsets'], 'resourceNames': ['core'],
+                                  'verbs': ['get', 'patch']}])
 
     def test_hook_exports_the_pkcs12_without_the_fips_configuration(self):
         # The kubectl image's default OpenSSL configuration enables FIPS, which has no PKCS12KDF for the MAC.

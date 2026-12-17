@@ -18,5 +18,6 @@ rules:
     verbs: [ "get", "list", "delete", "patch" ]
   - apiGroups: [ "apps" ]
     resources: [ "statefulsets" ]
+    resourceNames: [ "core" ]
     verbs: [ "get", "patch" ]
 {{- end }}

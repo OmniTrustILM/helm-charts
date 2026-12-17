@@ -1,4 +1,4 @@
-{{- if and (.Values.registerAdmin.enabled) (eq .Values.registerAdmin.source "generated") }}
+{{- if include "ilm.registerAdmin.hook" . }}
 {{- $jobName := "register-admin-job" }}
 apiVersion: batch/v1
 kind: Job
@@ -22,7 +22,7 @@ spec:
         helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
     spec:
       {{- include "ilm.imagePullSecrets" . | indent 6 }}
-      serviceAccountName: {{ include "ilm.serviceAccountName" . }}
+      serviceAccountName: {{ include "ilm.registerAdmin.serviceAccountName" . }}
       restartPolicy: Never
       containers:
         - name: {{ $jobName }}
@@ -34,6 +34,12 @@ spec:
           {{- if .Values.kubectl.image.command }}
           command: {{- include "ilm.kubectl.image.command" . | nindent 12 }}
           {{- else }}
+          {{- /*
+          The kubectl image's default OpenSSL configuration enables the FIPS provider, which has no PKCS12KDF, so
+          pkcs12 -export cannot compute the MAC; OPENSSL_CONF=/dev/null skips that configuration.
+          admin-secret outlives an uninstall while a reinstall can issue a new administrator certificate, so every install
+          replaces the PKCS#12 and its password together.
+          */}}
           command:
             - /bin/sh
             - -c
@@ -42,11 +48,10 @@ spec:
               cat /opt/ilm/trusted-certificates.pem >> /tmp/new-trust.pem &&
               kubectl patch secret trusted-certificates -p='{"data":{"ca.crt": "'$( cat /tmp/new-trust.pem | base64 -w 0 )'"}}' &&
               kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }} &&
-            {{- if not (lookup "v1" "Secret" .Release.Namespace "admin-secret") }}
               PASS={{ randAlphaNum 20 }} &&
-              openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
+              OPENSSL_CONF=/dev/null openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
+              kubectl delete secret admin-secret --ignore-not-found &&
               kubectl create secret generic admin-secret --from-file=pkcs12=/tmp/admin.p12 --from-literal=password=$PASS
-            {{- end }}
           {{- end }}
           {{- if .Values.kubectl.image.args }}
           args: {{- include "ilm.kubectl.image.args" . | nindent 12 }}

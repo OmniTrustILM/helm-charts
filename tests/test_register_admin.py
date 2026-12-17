@@ -14,11 +14,11 @@ HOOK = 'czertainly-develop-register-admin-job'
 HOOK_ACCOUNT = 'ilm-register-admin-sa'
 TRUSTED = '-----BEGIN CERTIFICATE-----\nSYNTHETIC\n-----END CERTIFICATE-----\n'
 ADMIN_CA = '-----BEGIN CERTIFICATE-----\nADMIN-CA\n-----END CERTIFICATE-----\n'
-LOOKED_UP = ('hooks/register-admin-job.yaml', 'trusted-certificates-secret.yaml')
+RENDERED = ('hooks/register-admin-job.yaml', 'trusted-certificates-secret.yaml')
 
 
 def render_with_secrets(setup, secrets, *, upgrade):
-    """Render the templates that call lookup, answering it from `secrets` (name -> data) as a cluster would.
+    """Render the hook and the trusted-certificates Secret, answering lookup from `secrets` (name -> data).
 
     helm template has no cluster, so lookup returns nothing there: the templates are copied into a bare chart with each
     lookup of a Secret replaced by the Secret given here, or by nothing when it is absent.
@@ -28,7 +28,7 @@ def render_with_secrets(setup, secrets, *, upgrade):
         shutil.copytree(ROOT / 'charts' / 'ilm-lib' / 'templates', chart / 'templates')
         shutil.copy(ROOT / 'charts' / 'ilm' / 'templates' / '_helpers.tpl', chart / 'templates')
         (chart / 'Chart.yaml').write_text('apiVersion: v2\nname: ilm\nversion: 0.0.0\n')
-        for name in LOOKED_UP:
+        for name in RENDERED:
             source = (ROOT / 'charts' / 'ilm' / 'templates' / name).read_text()
             for secret in ('admin-ca-keypair', 'admin-secret'):
                 data = ' '.join(f'"{key}" "{value}"' for key, value in secrets.get(secret, {}).items())
@@ -111,15 +111,18 @@ class RegisterAdminTest(unittest.TestCase):
         # The kubectl image's default OpenSSL configuration enables FIPS, which has no PKCS12KDF for the MAC.
         self.assertIn('OPENSSL_CONF=/dev/null openssl pkcs12 -export', hook_script(render('ilm', values())))
 
-    def test_hook_script_chains_every_command_with_or_without_admin_secret(self):
-        # admin-secret outlives an uninstall, so a reinstall renders the script without the PKCS#12 export.
+    def test_hook_rebuilds_admin_secret_on_every_install(self):
+        # admin-secret outlives an uninstall, and the reinstall can issue a new administrator certificate.
         for secrets in ({}, {'admin-secret': {'password': 'eA=='}}):
             with self.subTest(admin_secret=bool(secrets)):
                 script = hook_script(render_with_secrets(values(), secrets, upgrade=False))
                 lines = [line.strip() for line in script.strip().splitlines()]
                 self.assertTrue(all(line.endswith('&&') for line in lines[:-1]), script)
                 self.assertFalse(lines[-1].endswith('&&'), script)
-                self.assertEqual(not secrets, 'pkcs12 -export' in script)
+                self.assertLess(script.index('pkcs12 -export'),
+                                script.index('kubectl delete secret admin-secret --ignore-not-found'))
+                self.assertLess(script.index('kubectl delete secret admin-secret --ignore-not-found'),
+                                script.index('kubectl create secret generic admin-secret'))
 
     def test_hook_writes_the_admin_ca_before_the_trusted_certificates(self):
         script = hook_script(render('ilm', values()))

@@ -37,8 +37,8 @@ spec:
           {{- /*
           The kubectl image's default OpenSSL configuration enables the FIPS provider, which has no PKCS12KDF, so
           pkcs12 -export cannot compute the MAC; OPENSSL_CONF=/dev/null skips that configuration.
-          admin-secret outlives an uninstall, so the PKCS#12 is created only when it is missing; the && stays inside that
-          condition so that the script ends cleanly either way.
+          admin-secret outlives an uninstall while a reinstall can issue a new administrator certificate, so every install
+          replaces the PKCS#12 and its password together.
           */}}
           command:
             - /bin/sh
@@ -47,12 +47,11 @@ spec:
               cat /opt/trusted-certs/cert-admin-ca.pem >> /tmp/new-trust.pem &&
               cat /opt/ilm/trusted-certificates.pem >> /tmp/new-trust.pem &&
               kubectl patch secret trusted-certificates -p='{"data":{"ca.crt": "'$( cat /tmp/new-trust.pem | base64 -w 0 )'"}}' &&
-              kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }}
-            {{- if not (lookup "v1" "Secret" .Release.Namespace "admin-secret") }} &&
+              kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }} &&
               PASS={{ randAlphaNum 20 }} &&
               OPENSSL_CONF=/dev/null openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
+              kubectl delete secret admin-secret --ignore-not-found &&
               kubectl create secret generic admin-secret --from-file=pkcs12=/tmp/admin.p12 --from-literal=password=$PASS
-            {{- end }}
           {{- end }}
           {{- if .Values.kubectl.image.args }}
           args: {{- include "ilm.kubectl.image.args" . | nindent 12 }}

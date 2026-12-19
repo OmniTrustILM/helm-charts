@@ -239,7 +239,7 @@ The following values may be configured for the ILM core service:
 | timeQualityMonitor.image.registry                               | `hub.omnitrustregistry.com` | Docker registry name for the image                       |
 | timeQualityMonitor.image.repository                             | `ilm-private`               | Docker image repository name                             |
 | timeQualityMonitor.image.name                                   | `time-quality-monitor`      | Docker image name                                        |
-| timeQualityMonitor.image.tag                                    | `1.0.1`                     | Docker image tag                                         |
+| timeQualityMonitor.image.tag                                    | `1.0.3`                     | Docker image tag                                         |
 | timeQualityMonitor.image.digest                                 | `""`                        | Docker image digest, will override tag if specified      |
 | timeQualityMonitor.image.pullPolicy                             | `IfNotPresent`              | Image pull policy                                        |
 | timeQualityMonitor.image.pullSecrets                            | `[]`                        | Array of secret names for image pull                     |
@@ -373,7 +373,7 @@ With `credentials`, the sidecar connects with its own shared access policy, `glo
 - **Workload identity:** `BROKER_AZURE_CREDENTIAL_TYPE: workload-identity`. With Core's pod labeled through `podLabels` and its service account annotated through `serviceAccount.annotations` for workload identity, the sidecar authenticates as Core's identity. Set this type even where Core uses `managed-identity`: the monitor's managed identity credential does not use the federated token that workload identity provides.
 - **Managed identity:** `BROKER_AZURE_CREDENTIAL_TYPE: managed-identity`, with `BROKER_AZURE_CLIENT_ID` for a user-assigned identity, on a pod without workload identity.
 
-Entra ID for the sidecar, with any of the three credential types, needs a time-quality monitor that reads `BROKER_AZURE_CREDENTIAL_TYPE`, which platform 2.21.0 brings. A variable in `timeQualityMonitor.additionalEnv.variables` takes precedence over one the chart renders for the sidecar; one from `timeQualityMonitor.additionalEnv.secrets` or `configMaps` does not. Leave `LISTEN_PORT` unset: the probes call the monitor on port 8082.
+Entra ID for the sidecar, with any of the three credential types, needs time-quality monitor 1.0.3 or later, the chart's default image, which reads `BROKER_AZURE_CREDENTIAL_TYPE`. A variable in `timeQualityMonitor.additionalEnv.variables` takes precedence over one the chart renders for the sidecar; one from `timeQualityMonitor.additionalEnv.secrets` or `configMaps` does not. Leave `LISTEN_PORT` unset: the probes call the monitor on port 8082.
 
 Core sends the monitor its configuration only with `messaging.timeQuality.enabled`, so the example sets both:
 

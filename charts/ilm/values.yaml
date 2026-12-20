@@ -726,10 +726,6 @@ registerConnectors: true
 commonCredentialProvider:
   nameOverride: common-credential-provider
   enabled: true
-  # The development version of the chart defaults to an image that is not released yet.
-  image:
-    tag: develop-latest
-    pullPolicy: Always
 
 ejbcaNgConnector:
   nameOverride: ejbca-ng-connector

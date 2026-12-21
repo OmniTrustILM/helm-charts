@@ -48,11 +48,31 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 ## To 2.21.0
 
 :::warning[Before upgrading]
+- Back up the PostgreSQL database and plan a maintenance window: Core's database migration blocks writes while it runs and cannot be undone. If you run `helm upgrade` with `--wait`, set `--timeout` above Core's startup budget, for example `35m`. See [Core database migration](#core-database-migration).
 - With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
 - With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.1](#keycloak-2681).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
+
+### Core database migration
+
+Core migrates its database when it starts. The migration builds indexes and rewrites rows in tables that can be large, such as `certificate`, `certificate_request` and `discovery_certificate`, and requests that write to a table wait while it is migrated. On a large installation this takes minutes, so plan a maintenance window. To see how large the affected tables are:
+
+```sql
+SELECT c.relname AS table_name, c.reltuples::bigint AS estimated_rows,
+       pg_size_pretty(pg_total_relation_size(c.oid)) AS size
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'core'
+  AND c.relname IN ('certificate', 'certificate_request', 'cryptographic_key', 'cryptographic_key_item',
+                    'discovery_certificate', 'group_association', 'owner_association', 'trigger_history')
+ORDER BY pg_total_relation_size(c.oid) DESC;
+```
+
+The migration cannot be undone, and neither `helm rollback` nor an earlier Core image reverses it. Back up the database right before the upgrade and check that the backup restores. To return to 2.20.x, restore that backup first.
+
+Core has about 30 minutes to start, as in 2.20.0 (`image.probes.startup.failureThreshold` × `periodSeconds`). If your database may need longer, or you override either value, keep the product above the migration time: a pod that is restarted during a migration step starts that step over. With `--wait`, a `--timeout` shorter than the migration reports the upgrade as failed while Core is still migrating. Do not use `--atomic` (`--rollback-on-failure` in Helm 4) for this upgrade: it would start the previous Core on a migrated database.
 
 ### Quorum queues
 
@@ -127,7 +147,18 @@ No action is required. Queue types exist only in RabbitMQ.
 
 Two values now describe an external Azure Service Bus: `global.messaging.external.brokerType: servicebus`, which sets `BROKER_TYPE` and `BROKER_URL` on Core and the scheduler, and `global.messaging.external.authentication: entraId`, with which the chart no longer requires the messaging usernames and passwords of Core, the scheduler and the time-quality monitor. See [Azure Service Bus](./configurable-parameters.md#azure-service-bus).
 
-No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and, with the time-quality monitor enabled, to `timeQualityMonitor.additionalEnv` (see [The time-quality monitor sidecar](./configurable-parameters.md#the-time-quality-monitor-sidecar)), then remove the messaging usernames and passwords from your values. Keys the chart wrote earlier can stay in its messaging Secret, so delete them there, or disable shared access keys on the namespace. The monitor authenticates with Entra ID from 1.0.3, the chart's new default image; if your values pin `timeQualityMonitor.image.tag` or `timeQualityMonitor.image.digest` to an earlier image, move the pin in the same upgrade.
+No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and, with the time-quality monitor enabled, to `timeQualityMonitor.additionalEnv` (see [The time-quality monitor sidecar](./configurable-parameters.md#the-time-quality-monitor-sidecar)), then remove the messaging usernames and passwords from your values. Keys the chart wrote earlier can stay in its messaging Secret, so delete them there, or disable shared access keys on the namespace. Workload and managed identity for the monitor need 1.0.3, the chart's new default image; if your values pin `timeQualityMonitor.image.tag` or `timeQualityMonitor.image.digest` to an earlier image, move the pin in the same upgrade.
+
+### Connector response size
+
+Core accepts connector responses of up to 16 MB. In 2.20.x, responses of up to 20 MB could pass. If one of your connectors returns more than 16 MB, raise the limit in Core's environment:
+
+```yaml
+additionalEnv:
+  variables:
+    - name: CONNECTOR_API_CLIENT_MAX_IN_MEMORY_SIZE
+      value: 20MB
+```
 
 ### Network discovery provider replicas
 

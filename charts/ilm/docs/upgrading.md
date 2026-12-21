@@ -134,6 +134,12 @@ The network discovery provider follows `global.replicaCount` again, as the other
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
 
+### EJBCA NG connector
+
+With `ejbcaNgConnector.enabled: true`, the chart deploys EJBCA NG connector 1.13.1, the last 1.x release: it applies the discovery filters it ignored before and pages discovery results faster, and its database migrations add an index to the discovery certificate table.
+
+EJBCA NG connector 2.0, a rewrite that keeps no database, is not part of this chart. It does not upgrade 1.x in place: deploy it with its own chart next to 1.x, create the authorities, RA profiles and discoveries on it, then remove 1.x. See [Upgrade notes](https://github.com/OmniTrustILM/ejbca-ng-connector/blob/main/docs/site/deployment.md#upgrade-notes) in the connector's deployment guide.
+
 ### Common Credential Provider 1.5.0
 
 The connector's 1.5.0 release adds the secret namespace to the primary key of its database table when it starts. A 1.4.x pod must not run beside it, because it reads and deletes secrets without the namespace. Stop every 1.4.x pod right before `helm upgrade`, after the queue conversion when you run it:

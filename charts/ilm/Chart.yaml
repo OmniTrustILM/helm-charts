@@ -30,7 +30,7 @@ dependencies:
     tags:
       - authority-provider
       - discovery-provider
-    version: 1.13.0-1-develop
+    version: 1.13.1
     alias: ejbcaNgConnector
   - condition: externalAuthorityProvider.enabled
     name: external-authority-provider

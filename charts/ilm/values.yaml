@@ -770,6 +770,10 @@ ctLogsDiscoveryProvider:
 networkDiscoveryProvider:
   nameOverride: network-discovery-provider
   enabled: false
+  # The development version of the chart defaults to an image that is not released yet.
+  image:
+    tag: develop-latest
+    pullPolicy: Always
 
 keystoreEntityProvider:
   nameOverride: keystore-entity-provider

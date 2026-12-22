@@ -284,7 +284,7 @@ image:
   registry: hub.omnitrustregistry.com
   repository: ilm
   name: core
-  tag: 2.20.0
+  tag: 2.21.0
   # the digest to be used instead of the tag
   digest: ""
   pullPolicy: IfNotPresent
@@ -726,10 +726,6 @@ registerConnectors: true
 commonCredentialProvider:
   nameOverride: common-credential-provider
   enabled: true
-  # The development version of the chart defaults to an image that is not released yet.
-  image:
-    tag: develop-latest
-    pullPolicy: Always
 
 ejbcaNgConnector:
   nameOverride: ejbca-ng-connector

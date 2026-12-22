@@ -198,7 +198,7 @@ theme:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: keycloak-theme
-    tag: 0.1.4
+    tag: 0.1.5
     # the digest to be used instead of the tag
     digest: ""
     pullPolicy: IfNotPresent

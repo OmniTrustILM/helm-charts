@@ -103,7 +103,7 @@ The following values may be configured:
 | image.registry                               | `hub.omnitrustregistry.com`                  | Docker registry name for the image                                                                                     |
 | image.repository                             | `ilm`                 | Docker image repository name                                                                                           |
 | image.name                                   | `kong`            | Docker image name                                                                                                      |
-| image.tag                                    | `3.9.1`                      | Docker image tag                                                                                                       |
+| image.tag                                    | `3.9.5`                      | Docker image tag                                                                                                       |
 | image.digest                                 | `""`                         | Docker image digest, will override tag if specified                                                                    |
 | image.pullPolicy                             | `IfNotPresent`               | Image pull policy                                                                                                      |
 | image.pullSecrets                            | `[]`                         | Array of secret names for image pull                                                                                   |
@@ -170,7 +170,7 @@ The following values may be configured:
 | kubectl.image.registry                               | `hub.omnitrustregistry.com`          | Docker registry name for the image                  |
 | kubectl.image.repository                             | `ilm`         | Docker image repository name                        |
 | kubectl.image.name                                   | `kubectl` | Docker image name                                   |
-| kubectl.image.tag                                    | `2.16.1`             | Docker image tag                                    |
+| kubectl.image.tag                                    | `1.38.0-1`           | Docker image tag                                    |
 | kubectl.image.digest                                 | `""`                 | Docker image digest, will override tag if specified |
 | kubectl.image.pullPolicy                             | `IfNotPresent`       | Image pull policy                                   |
 | kubectl.image.pullSecrets                            | `[]`                 | Array of secret names for image pull                |

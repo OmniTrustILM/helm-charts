@@ -14,7 +14,7 @@ LATEST_ONLY = {'time-quality.config', 'time-quality.config-request'}
 QUORUM_CONFIG = (
     'quorum_queue.continuous_membership_reconciliation.enabled = true',
     'quorum_queue.continuous_membership_reconciliation.target_group_size = 3',
-    'raft.wal_max_size_bytes = 33554432',
+    'quorum_queue.wal_max_size_bytes = 33554432',
 )
 
 

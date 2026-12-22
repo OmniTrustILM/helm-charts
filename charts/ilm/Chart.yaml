@@ -164,7 +164,7 @@ dependencies:
     repository: file://../api-gateway-kong
     tags:
       - api-gateway
-    version: 3.9.1-3-develop
+    version: 3.9.5-develop
     alias: apiGateway
   - name: fe-administrator
     # repository: oci://hub.omnitrustregistry.com/ilm-helm
@@ -194,7 +194,7 @@ dependencies:
     repository: file://../messaging-rabbitmq
     tags:
       - messaging
-    version: 4.2.0-7-develop
+    version: 4.4.2-develop
     alias: messagingService
   - name: scheduler-service
     # repository: oci://hub.omnitrustregistry.com/ilm-helm
@@ -218,7 +218,7 @@ dependencies:
     tags:
       - database
       - pgbouncer
-    version: 1.24.1-p1-4-develop
+    version: 1.26.2-p0-develop
     alias: pgBouncer
 keywords:
   - ilm

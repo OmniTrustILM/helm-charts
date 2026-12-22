@@ -54,6 +54,12 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
 
+### Third-party images
+
+The bundled RabbitMQ moves from 4.2.0 to 4.4.2, Kong from 3.9.1 to 3.9.5, PgBouncer from 1.24.1 to 1.26.2 and Open Policy Agent from 1.10.0 to 1.23.3. `helm upgrade` rolls them out. If your values pin `messagingService.image.tag` or `messagingService.image.digest`, remove the pin or move it to 4.4.2: the chart's broker configuration has a setting that RabbitMQ 4.2 does not know, and a 4.2 broker does not start with it.
+
+RabbitMQ does not support going back to an older version. To return to an earlier ILM release, restore the broker volume from the backup taken before the upgrade.
+
 ### Quorum queues
 
 ILM's twelve queues are now [quorum queues](https://www.rabbitmq.com/docs/quorum-queues), and quorum is the default queue type of the platform virtual host, so the queues that provisioning creates for proxies and Core instances are quorum queues too. A quorum queue keeps its messages on several broker nodes: with three or more broker nodes (`messagingService.replicaCount`), each queue grows to three members as the nodes join, and then survives losing one node. Before maintenance on a broker node, check that it can be stopped with `rabbitmq-queues check_if_node_is_quorum_critical`. Quorum queues also work on a single node. ILM's twelve queues have no delivery limit, so, as with classic queues, a message that keeps failing is delivered again rather than dropped. The queues that provisioning creates for proxies and Core instances have RabbitMQ's default limit of 20 deliveries.

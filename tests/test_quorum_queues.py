@@ -3,6 +3,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -88,10 +89,15 @@ class QuorumQueuesTest(unittest.TestCase):
         command = pod['containers'][0]['lifecycle']['postStart']['exec']['command']
         with tempfile.TemporaryDirectory() as directory:
             rabbitmqctl = Path(directory, 'rabbitmqctl')
-            rabbitmqctl.write_text('#!/bin/sh\nsleep 5\n')
+            rabbitmqctl.write_text('#!/bin/sh\nsleep 60\n')
             rabbitmqctl.chmod(0o755)
-            subprocess.run(command, env={'PATH': f'{directory}:{os.environ["PATH"]}'}, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, check=True, timeout=3)
+            with subprocess.Popen(command, env={'PATH': f'{directory}:{os.environ["PATH"]}'}, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, start_new_session=True) as hook:
+                try:
+                    hook.communicate(timeout=10)
+                finally:
+                    os.killpg(hook.pid, signal.SIGKILL)
+            self.assertEqual(hook.returncode, 0)
 
     def test_volume_defaults_to_one_gibibyte(self):
         objects = render('messaging-rabbitmq', synthetic_values('messaging-rabbitmq'))

@@ -1,6 +1,11 @@
 """Render the bundled RabbitMQ definitions and check that every ILM queue is a quorum queue; no cluster access is required."""
 import base64
 import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
 import unittest
 
 from helm_render import object_by_name, render, synthetic_values
@@ -14,7 +19,7 @@ LATEST_ONLY = {'time-quality.config', 'time-quality.config-request'}
 QUORUM_CONFIG = (
     'quorum_queue.continuous_membership_reconciliation.enabled = true',
     'quorum_queue.continuous_membership_reconciliation.target_group_size = 3',
-    'raft.wal_max_size_bytes = 33554432',
+    'quorum_queue.wal_max_size_bytes = 33554432',
 )
 
 
@@ -76,6 +81,23 @@ class QuorumQueuesTest(unittest.TestCase):
                          ['messaging-service-headless.czertainly-develop.svc.cluster.local'])
         headless = object_by_name(objects, 'Service', 'messaging-service-headless')['spec']
         self.assertIs(headless['publishNotReadyAddresses'], True)
+
+    def test_post_start_hook_returns_while_the_broker_starts(self):
+        """Kubernetes publishes the pod's address, which the other nodes need, only after the hook closes its output."""
+        objects = render('messaging-rabbitmq', synthetic_values('messaging-rabbitmq'))
+        pod = object_by_name(objects, 'StatefulSet', 'messaging-statefulset')['spec']['template']['spec']
+        command = pod['containers'][0]['lifecycle']['postStart']['exec']['command']
+        with tempfile.TemporaryDirectory() as directory:
+            rabbitmqctl = Path(directory, 'rabbitmqctl')
+            rabbitmqctl.write_text('#!/bin/sh\nsleep 60\n')
+            rabbitmqctl.chmod(0o755)
+            with subprocess.Popen(command, env={'PATH': f'{directory}:{os.environ["PATH"]}'}, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, start_new_session=True) as hook:
+                try:
+                    hook.communicate(timeout=10)
+                finally:
+                    os.killpg(hook.pid, signal.SIGKILL)
+            self.assertEqual(hook.returncode, 0)
 
     def test_volume_defaults_to_one_gibibyte(self):
         objects = render('messaging-rabbitmq', synthetic_values('messaging-rabbitmq'))

@@ -140,7 +140,7 @@ curl:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: curl
-    tag: 8.16.0
+    tag: 8.24.0
     # the digest to be used instead of the tag
     digest: ""
     pullPolicy: IfNotPresent

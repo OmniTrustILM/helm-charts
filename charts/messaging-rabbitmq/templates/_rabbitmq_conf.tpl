@@ -17,7 +17,7 @@ queue_master_locator=min-masters
 ## write-ahead log small enough for a volume that keeps the former 100Mi default
 quorum_queue.continuous_membership_reconciliation.enabled = true
 quorum_queue.continuous_membership_reconciliation.target_group_size = 3
-raft.wal_max_size_bytes = 33554432
+quorum_queue.wal_max_size_bytes = 33554432
 
 ## Logging to console
 log.console = true

@@ -1,7 +1,49 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:base"
+    "config:recommended"
+  ],
+  "helm-values": {
+    "enabled": false
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Images of the ilm project, whose name is in a separate field",
+      "managerFilePatterns": ["/^charts/[^/]+/values\\.yaml$/"],
+      "matchStrings": ["registry: hub\\.omnitrustregistry\\.com\\s+repository: ilm\\s+name: (?<depName>\\S+)\\s+tag: \"?(?<currentValue>[^\\s\"]+)"],
+      "packageNameTemplate": "hub.omnitrustregistry.com/ilm/{{{depName}}}",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Images of the ilm-private project, whose name is in a separate field",
+      "managerFilePatterns": ["/^charts/[^/]+/values\\.yaml$/"],
+      "matchStrings": ["registry: hub\\.omnitrustregistry\\.com\\s+repository: ilm-private\\s+name: (?<depName>\\S+)\\s+tag: \"?(?<currentValue>[^\\s\"]+)"],
+      "packageNameTemplate": "hub.omnitrustregistry.com/ilm-private/{{{depName}}}",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Renovate changes only the image tag",
+      "matchManagers": ["custom.regex"],
+      "prBodyNotes": ["Before merging, update `version` in `Chart.yaml` of each changed chart, the dependency entries that refer to it, `appVersion` when its main image changes, and the image tag in the documentation."]
+    },
+    {
+      "description": "The tags end with a build number",
+      "matchPackageNames": [
+        "hub.omnitrustregistry.com/ilm/keycloak-optimized",
+        "hub.omnitrustregistry.com/ilm/kubectl",
+        "hub.omnitrustregistry.com/ilm/pgbouncer"
+      ],
+      "versioning": "regex:^v?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-p?(?<build>\\d+))?$"
+    },
+    {
+      "description": "The 2.x tags are older than the tags that follow the kubectl version",
+      "matchPackageNames": ["hub.omnitrustregistry.com/ilm/kubectl"],
+      "allowedVersions": "<2.0.0"
+    }
   ],
   "hostRules": [
     {

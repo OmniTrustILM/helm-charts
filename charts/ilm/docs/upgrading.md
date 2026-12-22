@@ -53,6 +53,7 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
 - With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.1](#keycloak-2681).
 - With `networkDiscoveryProvider.enabled: true`, let running discoveries finish first. See [Network discovery provider registration](#network-discovery-provider-registration).
+- Remove the image tags of the previous version from your saved values. See [Third-party images](#third-party-images).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
 
@@ -74,6 +75,27 @@ ORDER BY pg_total_relation_size(c.oid) DESC;
 The migration cannot be undone, and neither `helm rollback` nor an earlier Core image reverses it. Back up the database right before the upgrade and check that the backup restores. To return to 2.20.x, restore that backup first.
 
 Core has about 30 minutes to start, as in 2.20.0 (`image.probes.startup.failureThreshold` × `periodSeconds`). If your database may need longer, or you override either value, keep the product above the migration time: a pod that is restarted during a migration step starts that step over. With `--wait`, a `--timeout` shorter than the migration reports the upgrade as failed while Core is still migrating. Do not use `--atomic` (`--rollback-on-failure` in Helm 4) for this upgrade: it would start the previous Core on a migrated database.
+
+### Third-party images
+
+The chart moves these images:
+
+| Image     | From            | To              |
+|-----------|-----------------|-----------------|
+| RabbitMQ  | `4.2.0`         | `4.4.2`         |
+| Kong      | `3.9.1`         | `3.9.5`         |
+| PgBouncer | `v1.24.1-p1`    | `v1.26.2-p0`    |
+| OPA       | `1.10.0-static` | `1.23.3-static` |
+| curl      | `8.16.0`        | `8.24.0`        |
+| kubectl   | `2.16.1`        | `1.38.0-1`      |
+
+:::warning[Saved values keep the old images]
+A values file saved from `helm show values` contains the image tags of the version it was saved from, and `helm upgrade` keeps using them. Before upgrading, remove `image.tag`, `opa.image.tag`, `curl.image.tag`, `kubectl.image.tag` and `timeQualityMonitor.image.tag` from the file, and any other image tag or digest that you did not set on purpose, so that the defaults of the new chart apply.
+:::
+
+The bundled RabbitMQ has to run 4.4.2, because the chart's broker configuration has a setting that RabbitMQ 4.2 does not know, and a 4.2 broker does not start with it. If your values set `messagingService.image.tag` or `messagingService.image.digest`, remove both. If you have to keep them, for example for your own registry, set the tag to `4.4.2` and the digest to the digest of that image: when a digest is set, it is used instead of the tag.
+
+RabbitMQ does not support downgrades. When restoring the platform from a pre-upgrade backup, restore the broker volume from that backup too.
 
 ### Quorum queues
 

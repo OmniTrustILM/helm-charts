@@ -94,7 +94,7 @@ curl:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: curl
-    tag: 8.16.0
+    tag: 8.24.0
     digest: ""
     pullPolicy: IfNotPresent
     pullSecrets: []

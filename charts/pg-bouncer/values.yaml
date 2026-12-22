@@ -91,7 +91,7 @@ image:
   registry: hub.omnitrustregistry.com
   repository: ilm
   name: pgbouncer
-  tag: v1.24.1-p1
+  tag: v1.26.2-p0
   # the digest to be used instead of the tag
   digest: ""
   pullPolicy: IfNotPresent
@@ -154,7 +154,7 @@ curl:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: curl
-    tag: 8.16.0
+    tag: 8.24.0
     # the digest to be used instead of the tag
     digest: ""
     pullPolicy: IfNotPresent

@@ -188,7 +188,7 @@ The following values may be configured for the ILM core service:
 | opa.image.registry                               | `hub.omnitrustregistry.com`      | Docker registry name for the image                  |
 | opa.image.repository                             | `ilm`            | Docker image repository name                        |
 | opa.image.name                                   | `opa` | Docker image name                                   |
-| opa.image.tag                                    | `1.10.0-static`  | Docker image tag                                    |
+| opa.image.tag                                    | `1.23.3-static`  | Docker image tag                                    |
 | opa.image.digest                                 | `""`             | Docker image digest, will override tag if specified |
 | opa.image.pullPolicy                             | `IfNotPresent`   | Image pull policy                                   |
 | opa.image.pullSecrets                            | `[]`             | Array of secret names for image pull                |
@@ -205,7 +205,7 @@ The following values may be configured for the ILM core service:
 | curl.image.registry                               | `hub.omnitrustregistry.com`       | Docker registry name for the image                  |
 | curl.image.repository                             | `ilm`             | Docker image repository name                        |
 | curl.image.name                                   | `curl` | Docker image name                                   |
-| curl.image.tag                                    | `8.16.0`          | Docker image tag                                    |
+| curl.image.tag                                    | `8.24.0`          | Docker image tag                                    |
 | curl.image.digest                                 | `""`              | Docker image digest, will override tag if specified |
 | curl.image.pullPolicy                             | `IfNotPresent`    | Image pull policy                                   |
 | curl.image.pullSecrets                            | `[]`              | Array of secret names for image pull                |
@@ -222,7 +222,7 @@ The following values may be configured for the ILM core service:
 | kubectl.image.registry                               | `hub.omnitrustregistry.com`          | Docker registry name for the image                  |
 | kubectl.image.repository                             | `ilm`                | Docker image repository name                        |
 | kubectl.image.name                                   | `kubectl` | Docker image name                                   |
-| kubectl.image.tag                                    | `2.16.1`             | Docker image tag                                    |
+| kubectl.image.tag                                    | `1.38.0-1`           | Docker image tag                                    |
 | kubectl.image.digest                                 | `""`                 | Docker image digest, will override tag if specified |
 | kubectl.image.pullPolicy                             | `IfNotPresent`       | Image pull policy                                   |
 | kubectl.image.pullSecrets                            | `[]`                 | Array of secret names for image pull                |

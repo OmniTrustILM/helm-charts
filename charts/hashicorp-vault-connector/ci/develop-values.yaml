@@ -8,8 +8,3 @@ database:
 
 image:
   tag: develop-latest
-
-additionalEnv:
-  variables:
-    - name: DATABASE_SSL_MODE
-      value: "disable"

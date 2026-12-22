@@ -27,8 +27,8 @@ dependencies:
   repository: file://../ct-logs-discovery-provider
   version: 1.0.3-1-develop
 - name: network-discovery-provider
-  repository: file://../network-discovery-provider
-  version: 1.7.0-2-develop
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 1.8.0-develop
 - name: keystore-entity-provider
   repository: file://../keystore-entity-provider
   version: 1.4.2-5-develop
@@ -80,5 +80,5 @@ dependencies:
 - name: pg-bouncer
   repository: file://../pg-bouncer
   version: 1.24.1-p1-4-develop
-digest: sha256:e340a676831342e7d6eef40ade704481692ef1eb8f1ebc44c1c97a70f624362e
-generated: "2026-12-16T11:23:25.303908+01:00"
+digest: sha256:8223114ed96ff6ced0a9a3d026cc008b4afca480806339f701bdfbb4dd0e7373
+generated: "2026-12-21T21:46:29.533876+01:00"

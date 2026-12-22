@@ -36,7 +36,7 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 - [PyADCS Connector](charts/pyadcs-connector)
 - [HashiCorp Vault Connector](charts/hashicorp-vault-connector)
 - [X.509 Compliance Provider](charts/x509-compliance-provider)
-- [Network Discovery Provider](charts/network-discovery-provider)
+- [Network Discovery Provider](https://github.com/OmniTrustILM/ip-discovery-provider/tree/main/deploy/charts/network-discovery-provider)
 - [Cryptosense Discovery Provider](charts/cryptosense-discovery-provider)
 - [CT Logs Discovery Provider](charts/ct-logs-discovery-provider)
 - [Keystore Entity Provider](charts/keystore-entity-provider)

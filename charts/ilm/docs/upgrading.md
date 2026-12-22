@@ -50,6 +50,7 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 :::warning[Before upgrading]
 - With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
+- With `networkDiscoveryProvider.enabled: true`, let running discoveries finish first. See [Network discovery provider registration](#network-discovery-provider-registration).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
 
@@ -130,9 +131,15 @@ No action is required: an installation that sets neither value renders as before
 
 ### Network discovery provider replicas
 
-The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/network-discovery-provider/README.md#configurable-parameters).
+The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/deploy/charts/network-discovery-provider/README.md#configurable-parameters).
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
+
+### Network discovery provider registration
+
+The chart now registers the network discovery provider as a v2 connector only, under the name `Network-Discovery-Provider-v2`, and no longer registers the deprecated v1 generation. An installation upgraded with the provider enabled keeps its v1 connector `Network-Discovery-Provider` and gains the v2 connector; Core refuses a second connector with the same name, which is why v2 has a name of its own. After the upgrade, approve `Network-Discovery-Provider-v2` under **Connectors**; with `registerConnectors: false`, or if the registration job could not reach Core, register it by hand as the provider's [integration guide](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/docs/site/integration-guide.md#registering-the-connector) describes. Discoveries can keep using the v1 connector, but a v1 discovery still running when its pod is replaced stays in progress, so let running discoveries finish before `helm upgrade`. Remove the v1 connector in the platform once nothing uses it; the chart does not remove it.
+
+The chart comes from the provider's own repository, `oci://hub.omnitrustregistry.com/ilm-helm/network-discovery-provider`, and its startup and readiness probes use `/v2/health/liveness` and `/v2/health/readiness`, which providers before 1.8.0 do not serve: remove any `networkDiscoveryProvider.image.tag` or `image.digest` pin from an earlier release, and pass your values with `-f` rather than `--reuse-values`, which keeps the 1.7.0 image. A Discovery v2 run needs Core 2.21.0. `networkDiscoveryProvider.autoscaling.enabled: true`, which used to leave the replica count to an autoscaler of your own, now creates the HorizontalPodAutoscaler `network-discovery-provider-hpa`, and its default CPU target needs `image.resources.requests.cpu`. If you set it, remove your own autoscaler and configure the chart's under `autoscaling`. Its object names and selectors are unchanged.
 
 ### Common Credential Provider 1.5.0
 

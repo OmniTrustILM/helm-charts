@@ -45,9 +45,6 @@ helm dependency update charts/keystore-entity-provider --skip-refresh
 echo "Updating dependencies for messaging-rabbitmq..."
 helm dependency update charts/messaging-rabbitmq --skip-refresh
 
-echo "Updating dependencies for network-discovery-provider..."
-helm dependency update charts/network-discovery-provider --skip-refresh
-
 echo "Updating dependencies for otpki-connector..."
 helm dependency update charts/otpki-connector --skip-refresh
 
@@ -78,7 +75,7 @@ helm dependency update charts/timestamp-formatting-connector --skip-refresh
 echo "Updating dependencies for provisioning-rabbitmq..."
 helm dependency update charts/provisioning-rabbitmq --skip-refresh
 
-# finally, update ilm umbrella chart; this also pulls common-credential-provider and mcp-server, which
-# are released from their own repositories, from the registry
+# finally, update ilm umbrella chart; this also pulls common-credential-provider, mcp-server and
+# network-discovery-provider, which are released from their own repositories, from the registry
 echo "Updating dependencies for ilm..."
 helm dependency update charts/ilm --skip-refresh

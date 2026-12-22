@@ -51,7 +51,7 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 - Back up the PostgreSQL database and plan a maintenance window: Core's database migration blocks writes while it runs and cannot be undone. If you run `helm upgrade` with `--wait`, set `--timeout` above Core's startup budget, for example `35m`. See [Core database migration](#core-database-migration).
 - With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
-- With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.1](#keycloak-2681).
+- With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.4](#keycloak-2684).
 - With `networkDiscoveryProvider.enabled: true`, let running discoveries finish first. See [Network discovery provider registration](#network-discovery-provider-registration).
 - Remove the image tags of the previous version from your saved values. See [Third-party images](#third-party-images).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
@@ -221,11 +221,13 @@ Its chart is now released from the [connector's repository](https://github.com/O
 - If your values pin `commonCredentialProvider.image.tag` or `commonCredentialProvider.image.digest` to a 1.4.x image, remove the pin in the same upgrade.
 - Do not set the new value `commonCredentialProvider.encryptionKey.existingSecret` during this upgrade unless the Secret holds exactly the key the connector already uses. An installation that never set `ENCRYPTION_KEY` uses the connector's built-in key, and a different key makes its stored secrets unreadable. See [Encryption key](https://github.com/OmniTrustILM/common-credential-provider/blob/main/docs/site/deployment.md#encryption-key).
 
-### Keycloak 26.8.1
+### Keycloak 26.8.4
 
-When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.
+When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.4 using `keycloak-optimized:26.8.4-0`.
 
 Plan authentication downtime. After the queue conversion when you run it, follow the [Keycloak upgrade procedure](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/keycloak-internal/README.md#upgrade) using your ILM release name and values. All old Keycloak pods must be stopped and deleted before the new server migrates the database; the Deployment strategy remains unchanged, so an ordinary rolling `helm upgrade` does not provide this barrier. Back up the database after shutdown and restore the original replica count after the upgrade.
+
+Keycloak's Admin REST API now accepts only access tokens with the `kc-admin-api` client scope. The upgrade adds the scope to every realm and assigns it to Keycloak's own admin clients, which ILM uses. If you call the Admin REST API with a client or service account of your own, assign `kc-admin-api` to that client after the upgrade; otherwise its calls answer 401. For the other changes, see Keycloak's [upgrading guide](https://www.keycloak.org/docs/latest/upgrading/index.html).
 
 ### Generated administrator certificate
 

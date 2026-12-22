@@ -48,10 +48,31 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 ## To 2.21.0
 
 :::warning[Before upgrading]
+- Back up the PostgreSQL database and plan a maintenance window: Core's database migration blocks writes while it runs and cannot be undone. If you run `helm upgrade` with `--wait`, set `--timeout` above Core's startup budget, for example `35m`. See [Core database migration](#core-database-migration).
 - With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
+- With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.1](#keycloak-2681).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
+
+### Core database migration
+
+Core migrates its database when it starts. The migration builds indexes and rewrites rows in tables that can be large, such as `certificate`, `certificate_request` and `discovery_certificate`, and requests that write to a table wait while it is migrated. On a large installation this takes minutes, so plan a maintenance window. To see how large the affected tables are:
+
+```sql
+SELECT c.relname AS table_name, c.reltuples::bigint AS estimated_rows,
+       pg_size_pretty(pg_total_relation_size(c.oid)) AS size
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'core'
+  AND c.relname IN ('certificate', 'certificate_request', 'cryptographic_key', 'cryptographic_key_item',
+                    'discovery_certificate', 'group_association', 'owner_association', 'trigger_history')
+ORDER BY pg_total_relation_size(c.oid) DESC;
+```
+
+The migration cannot be undone, and neither `helm rollback` nor an earlier Core image reverses it. Back up the database right before the upgrade and check that the backup restores. To return to 2.20.x, restore that backup first.
+
+Core has about 30 minutes to start, as in 2.20.0 (`image.probes.startup.failureThreshold` × `periodSeconds`). If your database may need longer, or you override either value, keep the product above the migration time: a pod that is restarted during a migration step starts that step over. With `--wait`, a `--timeout` shorter than the migration reports the upgrade as failed while Core is still migrating. Do not use `--atomic` (`--rollback-on-failure` in Helm 4) for this upgrade: it would start the previous Core on a migrated database.
 
 ### Quorum queues
 
@@ -126,7 +147,18 @@ No action is required. Queue types exist only in RabbitMQ.
 
 Two values now describe an external Azure Service Bus: `global.messaging.external.brokerType: servicebus`, which sets `BROKER_TYPE` and `BROKER_URL` on Core and the scheduler, and `global.messaging.external.authentication: entraId`, with which the chart no longer requires the messaging usernames and passwords of Core, the scheduler and the time-quality monitor. See [Azure Service Bus](./configurable-parameters.md#azure-service-bus).
 
-No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and, with the time-quality monitor enabled, to `timeQualityMonitor.additionalEnv` (see [The time-quality monitor sidecar](./configurable-parameters.md#the-time-quality-monitor-sidecar)), then remove the messaging usernames and passwords from your values. Keys the chart wrote earlier can stay in its messaging Secret, so delete them there, or disable shared access keys on the namespace.
+No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and, with the time-quality monitor enabled, to `timeQualityMonitor.additionalEnv` (see [The time-quality monitor sidecar](./configurable-parameters.md#the-time-quality-monitor-sidecar)), then remove the messaging usernames and passwords from your values. Keys the chart wrote earlier can stay in its messaging Secret, so delete them there, or disable shared access keys on the namespace. Workload and managed identity for the monitor need 1.0.3, the chart's new default image; if your values pin `timeQualityMonitor.image.tag` or `timeQualityMonitor.image.digest` to an earlier image, move the pin in the same upgrade.
+
+### Connector response size
+
+Core accepts connector responses of up to 16 MB. In 2.20.x, responses of up to 20 MB could pass. If one of your connectors returns more than 16 MB, raise the limit in Core's environment:
+
+```yaml
+additionalEnv:
+  variables:
+    - name: CONNECTOR_API_CLIENT_MAX_IN_MEMORY_SIZE
+      value: 20MB
+```
 
 ### Network discovery provider replicas
 
@@ -160,6 +192,12 @@ Its chart is now released from the [connector's repository](https://github.com/O
 - If your values pin `commonCredentialProvider.image.tag` or `commonCredentialProvider.image.digest` to a 1.4.x image, remove the pin in the same upgrade.
 - Do not set the new value `commonCredentialProvider.encryptionKey.existingSecret` during this upgrade unless the Secret holds exactly the key the connector already uses. An installation that never set `ENCRYPTION_KEY` uses the connector's built-in key, and a different key makes its stored secrets unreadable. See [Encryption key](https://github.com/OmniTrustILM/common-credential-provider/blob/main/docs/site/deployment.md#encryption-key).
 
+### Keycloak 26.8.1
+
+When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.
+
+Plan authentication downtime. After the queue conversion when you run it, follow the [Keycloak upgrade procedure](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/keycloak-internal/README.md#upgrade) using your ILM release name and values. All old Keycloak pods must be stopped and deleted before the new server migrates the database; the Deployment strategy remains unchanged, so an ordinary rolling `helm upgrade` does not provide this barrier. Back up the database after shutdown and restore the original replica count after the upgrade.
+
 ### Generated administrator certificate
 
 With `registerAdmin.source=generated`, upgrades now keep the internal admin CA among the trusted certificates. Earlier versions dropped it at the next upgrade, after which the Ingress refused the generated administrator certificate; this upgrade adds it back. With Helm 4, the upgrade can stop on a conflict over the trusted certificates; see [Upgrade failed - conflict on trusted-certificates](./troubleshooting.md#upgrade-failed---conflict-on-trusted-certificates).
@@ -172,14 +210,8 @@ Core's ServiceAccount is no longer bound to the chart's Role, since Core does no
 
 With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, which works only with OTPKI 2.x. OTPKI 2.x is a fresh installation, so the steps depend on the OTPKI that the connector serves:
 
-- **OTPKI 2.x.** After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery. See [Upgrading the connector](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/overview#upgrading-the-connector) in the OTPKI connector guide.
+- **OTPKI 2.x.** After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery.
 - **OTPKI 1.0.x.** Before `helm upgrade`, deploy connector 1.1.x outside this chart and change the URL of the OTPKI `Connector` in the platform to that deployment, so that the certificates of the installation stay manageable. Deploy it in another namespace, for example with the standalone `otpki-connector` chart at version 1.1.0, whose resource names are the same as this release's; the URL is then `http://otpki-connector-service.<namespace>:8080`. Keep the login password key setting of the chart's connector, `otpkiConnector.otpki.loginPasswordKey` or the Secret named in `otpkiConnector.existingSecret` copied to that namespace: any other setting makes renewal fail for every existing end entity, see [Password configuration](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/configure-profiles#password-configuration). Register the chart's connector 2.x by hand under another name, or set `otpkiConnector.enabled: false` if you do not use OTPKI 2.x yet.
-
-## To 2.20.0-1
-
-When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.1 using `keycloak-optimized:26.8.1-0`.
-
-Plan authentication downtime and follow the [Keycloak upgrade procedure](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/keycloak-internal/README.md#upgrade) using your ILM release name and values. All old Keycloak pods must be stopped and deleted before the new server migrates the database; the Deployment strategy remains unchanged, so an ordinary rolling `helm upgrade` does not provide this barrier. Back up the database after shutdown and restore the original replica count after the upgrade.
 
 ## To 2.20.0
 

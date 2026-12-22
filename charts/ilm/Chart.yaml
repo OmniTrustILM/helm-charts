@@ -51,8 +51,8 @@ dependencies:
     alias: pyAdcsConnector
   - condition: otpkiConnector.enabled
     name: otpki-connector
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../otpki-connector
+    # released from OmniTrustILM/otpki-connector, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - authority-provider
     version: 2.0.0
@@ -83,8 +83,8 @@ dependencies:
     alias: ctLogsDiscoveryProvider
   - condition: networkDiscoveryProvider.enabled
     name: network-discovery-provider
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../network-discovery-provider
+    # released from OmniTrustILM/ip-discovery-provider, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - discovery-provider
     version: 1.8.0

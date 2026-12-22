@@ -52,6 +52,7 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 - With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
 - With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.1](#keycloak-2681).
+- With `networkDiscoveryProvider.enabled: true`, let running discoveries finish first. See [Network discovery provider registration](#network-discovery-provider-registration).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
 
@@ -162,9 +163,15 @@ additionalEnv:
 
 ### Network discovery provider replicas
 
-The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/network-discovery-provider/README.md#configurable-parameters).
+The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/deploy/charts/network-discovery-provider/README.md#configurable-parameters).
 
 Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
+
+### Network discovery provider registration
+
+The chart now registers the network discovery provider as a v2 connector only, under the name `Network-Discovery-Provider-v2`, and no longer registers the deprecated v1 generation. An installation upgraded with the provider enabled keeps its v1 connector `Network-Discovery-Provider` and gains the v2 connector; Core refuses a second connector with the same name, which is why v2 has a name of its own. After the upgrade, approve `Network-Discovery-Provider-v2` under **Connectors**; with `registerConnectors: false`, or if the registration job could not reach Core, register it by hand as the provider's [integration guide](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/docs/site/integration-guide.md#registering-the-connector) describes. Discoveries can keep using the v1 connector, but a v1 discovery still running when its pod is replaced stays in progress, so let running discoveries finish before `helm upgrade`. Remove the v1 connector in the platform once nothing uses it; the chart does not remove it.
+
+The chart comes from the provider's own repository, `oci://hub.omnitrustregistry.com/ilm-helm/network-discovery-provider`, and its startup and readiness probes use `/v2/health/liveness` and `/v2/health/readiness`, which providers before 1.8.0 do not serve: remove any `networkDiscoveryProvider.image.tag` or `image.digest` pin from an earlier release, and pass your values with `-f` rather than `--reuse-values`, which keeps the 1.7.0 image. A Discovery v2 run needs Core 2.21.0. `networkDiscoveryProvider.autoscaling.enabled: true`, which used to leave the replica count to an autoscaler of your own, now creates the HorizontalPodAutoscaler `network-discovery-provider-hpa`, and its default CPU target needs `image.resources.requests.cpu`. If you set it, remove your own autoscaler and configure the chart's under `autoscaling`. Its object names and selectors are unchanged.
 
 ### EJBCA NG connector
 
@@ -212,6 +219,14 @@ With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, 
 
 - **OTPKI 2.x.** After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery.
 - **OTPKI 1.0.x.** Before `helm upgrade`, deploy connector 1.1.x outside this chart and change the URL of the OTPKI `Connector` in the platform to that deployment, so that the certificates of the installation stay manageable. Deploy it in another namespace, for example with the standalone `otpki-connector` chart at version 1.1.0, whose resource names are the same as this release's; the URL is then `http://otpki-connector-service.<namespace>:8080`. Keep the login password key setting of the chart's connector, `otpkiConnector.otpki.loginPasswordKey` or the Secret named in `otpkiConnector.existingSecret` copied to that namespace: any other setting makes renewal fail for every existing end entity, see [Password configuration](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/configure-profiles#password-configuration). Register the chart's connector 2.x by hand under another name, or set `otpkiConnector.enabled: false` if you do not use OTPKI 2.x yet.
+
+The chart comes from the connector's own repository, `oci://hub.omnitrustregistry.com/ilm-helm/otpki-connector`. Its object names and selectors are unchanged. Before the upgrade, check your `otpkiConnector` values:
+
+- Remove any `image.tag` or `image.digest` pin from an earlier release, and pass your complete values with `-f`, including `otpki.loginPasswordKey` or `existingSecret`, rather than `--reuse-values`, which does not take the defaults of the new chart.
+- `autoscaling` is no longer supported. With `autoscaling.enabled: true`, the chart left the replica count to an autoscaler of your own; it now always sets the count, which conflicts with an autoscaler. Remove the autoscaler: the connector then runs `global.replicaCount` replicas, 1 by default, like the platform's other components, and its own `replicaCount` does not take precedence. Raising the global count also scales Core and the other components.
+- The liveness probe is now enabled by default; `image.probes.liveness.enabled: false` turns it off.
+
+An upgrade now takes every old pod of the connector out of service before it starts new ones, so the connector is unavailable for a short time, also with several replicas. Set `strategy.rollingUpdate` to change this.
 
 ## To 2.20.0
 

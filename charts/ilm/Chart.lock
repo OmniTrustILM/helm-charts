@@ -15,8 +15,8 @@ dependencies:
   repository: file://../pyadcs-connector
   version: 1.2.1-1-develop
 - name: otpki-connector
-  repository: file://../otpki-connector
-  version: 1.1.0-1-develop
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 2.0.0-develop
 - name: x509-compliance-provider
   repository: file://../x509-compliance-provider
   version: 1.3.1-4-develop
@@ -27,8 +27,8 @@ dependencies:
   repository: file://../ct-logs-discovery-provider
   version: 1.0.3-1-develop
 - name: network-discovery-provider
-  repository: file://../network-discovery-provider
-  version: 1.7.0-2-develop
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 1.8.0-develop
 - name: keystore-entity-provider
   repository: file://../keystore-entity-provider
   version: 1.4.2-5-develop
@@ -80,5 +80,5 @@ dependencies:
 - name: pg-bouncer
   repository: file://../pg-bouncer
   version: 1.24.1-p1-4-develop
-digest: sha256:e340a676831342e7d6eef40ade704481692ef1eb8f1ebc44c1c97a70f624362e
-generated: "2026-12-16T11:23:25.303908+01:00"
+digest: sha256:37eb30998f9bc7b5543055d7e1250268c0e2a83ffc8b94d24130600e1ac4c096
+generated: "2026-12-22T07:55:23.53985+01:00"

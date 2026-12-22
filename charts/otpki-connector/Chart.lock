@@ -1,6 +1,0 @@
-dependencies:
-- name: ilm-lib
-  repository: file://../ilm-lib
-  version: 1.4.2-2
-digest: sha256:adb0ace74bd55795608f122db21c04be2619bbb09d67c937afa460ee3b9948d3
-generated: "2026-12-20T14:14:42.8152259+01:00"

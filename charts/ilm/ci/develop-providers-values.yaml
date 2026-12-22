@@ -97,6 +97,12 @@ networkDiscoveryProvider:
     tag: develop-latest
     pullPolicy: Always
 
+otpkiConnector:
+  enabled: true
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
 softwareCryptographyProvider:
   enabled: true
   encryptionKey: "ci-encryption-key-placeholder"

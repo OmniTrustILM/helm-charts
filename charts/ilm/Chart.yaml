@@ -51,11 +51,11 @@ dependencies:
     alias: pyAdcsConnector
   - condition: otpkiConnector.enabled
     name: otpki-connector
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../otpki-connector
+    # released from OmniTrustILM/otpki-connector, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - authority-provider
-    version: 1.1.0-1-develop
+    version: 2.0.0-develop
     alias: otpkiConnector
   - condition: x509ComplianceProvider.enabled
     name: x509-compliance-provider

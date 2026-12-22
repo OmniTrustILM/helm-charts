@@ -163,7 +163,10 @@ jobs:
             helm dependency update $CHART
             helm package $CHART
             # Helm prints the digest on stdout or stderr depending on its version.
-            pushed=$(helm push $name-$version.tgz oci://$HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY 2>&1)
+            pushed=$(helm push $name-$version.tgz oci://$HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY 2>&1) || {
+              echo "$pushed"
+              exit 1
+            }
             echo "$pushed"
           
             digest=$(echo "$pushed" | awk '/^Digest:/ {print $2; exit}')

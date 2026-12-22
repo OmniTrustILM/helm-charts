@@ -182,9 +182,9 @@ jobs:
               echo "Check if develop tag 0.0.0 exists and remove it"
               pulled=$(helm pull oci://$HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY/$name --version 0.0.0 2>&1 || true)
               removeFrom=$(echo "$pulled" | awk '/^Digest:/ {print $2; exit}')
-              if [[ -n "$removeFrom" ]]; then
+              if [[ "$removeFrom" =~ ^sha256:[0-9a-f]{64}$ ]]; then
                 echo "Tag 0.0.0 exists, remove it from $removeFrom"
-                curl --user $HELM_USERNAME:$HELM_PASSWORD --request DELETE --silent --show-error \
+                curl --fail --user $HELM_USERNAME:$HELM_PASSWORD --request DELETE --silent --show-error \
                   https://$HELM_OCI_REGISTRY/api/v2.0/projects/$HELM_OCI_REPOSITORY/repositories/$name/artifacts/$removeFrom/tags/0.0.0
               fi
             

@@ -47,7 +47,7 @@ jobs:
               pull_number: Number(process.env.PR_NUMBER)
             });
 
-            if (pr.head.repo?.full_name !== run.head_repository.full_name || pr.head.ref !== run.head_branch ||
+            if (!pr.head.repo || pr.head.repo.full_name !== run.head_repository?.full_name || pr.head.ref !== run.head_branch ||
                 pr.base.ref !== context.payload.repository.default_branch) {
               core.setFailed(`PR #${pr.number} does not match the Check PR run ${run.id}`);
               return;

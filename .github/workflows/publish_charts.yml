@@ -5,6 +5,9 @@ on:
     tags:
       - '*'
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     name: Publish
@@ -15,22 +18,22 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
 
       - name: Set up Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.10.0
+          version: v4.3.3
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.13'
+          python-version: '3.15'
           check-latest: true
 
       - name: Set up chart-testing
-        uses: helm/chart-testing-action@v2.7.0
+        uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510 # v2.9.0
 
       - name: Detect Changed Charts
         id: detect-changes
@@ -129,9 +132,9 @@ jobs:
           ct lint --target-branch "$BRANCH" --charts charts/ilm --check-version-increment=false
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@main
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: 'v2.0.0'
+          cosign-release: 'v3.1.7'
 
       - name: Publish charts
         if: env.changed == 'true'
@@ -159,11 +162,21 @@ jobs:
           
             helm dependency update $CHART
             helm package $CHART
-            pushed=$(helm push $name-$version.tgz oci://$HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY)
+            # Helm prints the digest on stdout or stderr depending on its version.
+            pushed=$(helm push $name-$version.tgz oci://$HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY 2>&1) || {
+              echo "$pushed"
+              exit 1
+            }
+            echo "$pushed"
           
-            digest=$(echo "$pushed" | awk 'FNR == 2 {print $2}')
+            digest=$(echo "$pushed" | awk '/^Digest:/ {print $2; exit}')
+            if [[ -z "$digest" ]]; then
+              echo "❌ helm push reported no digest for $name-$version"
+              exit 1
+            fi
           
-            cosign sign --yes --key env://COSIGN_PRIVATE_KEY $HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY/$name@$digest
+            # Keep the signature format that cosign 2 verifies by default.
+            cosign sign --yes --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY $HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY/$name@$digest
           
             echo "Chart $name-$version pushed"
             
@@ -172,10 +185,10 @@ jobs:
               # SPECIFIC TO HARBOR
               echo "Check if develop tag 0.0.0 exists and remove it"
               pulled=$(helm pull oci://$HELM_OCI_REGISTRY/$HELM_OCI_REPOSITORY/$name --version 0.0.0 2>&1 || true)
-              if [[ $pulled == *"Digest:"* ]]; then
-                removeFrom=$(echo "$pulled" | awk 'FNR == 2 {print $2}')
+              removeFrom=$(echo "$pulled" | awk '/^Digest:/ {print $2; exit}')
+              if [[ "$removeFrom" =~ ^sha256:[0-9a-f]{64}$ ]]; then
                 echo "Tag 0.0.0 exists, remove it from $removeFrom"
-                curl --user $HELM_USERNAME:$HELM_PASSWORD --request DELETE --silent --show-error \
+                curl --fail --user $HELM_USERNAME:$HELM_PASSWORD --request DELETE --silent --show-error \
                   https://$HELM_OCI_REGISTRY/api/v2.0/projects/$HELM_OCI_REPOSITORY/repositories/$name/artifacts/$removeFrom/tags/0.0.0
               fi
             

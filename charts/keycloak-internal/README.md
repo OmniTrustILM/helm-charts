@@ -72,7 +72,7 @@ Upgrade the matching chart with those saved values. For a standalone installatio
 helm upgrade --namespace "$keycloak_namespace" -f values.yaml "$keycloak_release" oci://hub.omnitrustregistry.com/ilm-helm/keycloak-internal --version 26.8.4-0
 ```
 
-For Keycloak bundled with ILM, use your ILM values and release name instead:
+For Keycloak bundled with ILM, first complete the other steps in [To 2.21.0](../ilm/docs/upgrading.md#to-2210). Without them, the upgrade fails halfway. Then use your ILM values and release name:
 
 ```bash
 helm upgrade --namespace "$keycloak_namespace" -f values.yaml "$keycloak_release" oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.21.0

@@ -50,6 +50,7 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 :::warning[Before upgrading]
 - Back up your databases. `helm rollback` does not undo the database migrations of this release.
 - Do not use `--atomic` (`--rollback-on-failure` in Helm 4). With `--wait`, set `--timeout` to `35m` or more.
+- If your saved values set `image.probes.startup.failureThreshold` below 180, remove it: Core needs the time for its database migration. See [Longer Core startup](#longer-core-startup).
 - Pass your values with `-f`, not with `--reuse-values`, and remove old image tags from them. See [Third-party images](#third-party-images).
 - If Argo CD or another tool syncs the release, turn its automatic sync off until the upgrade is done.
 :::

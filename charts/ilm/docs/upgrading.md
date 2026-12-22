@@ -51,8 +51,30 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 - With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
 - With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
 - With `networkDiscoveryProvider.enabled: true`, let running discoveries finish first. See [Network discovery provider registration](#network-discovery-provider-registration).
+- Remove the image tags of the previous version from your saved values. See [Third-party images](#third-party-images).
 - With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
 :::
+
+### Third-party images
+
+The chart moves these images:
+
+| Image     | From            | To              |
+|-----------|-----------------|-----------------|
+| RabbitMQ  | `4.2.0`         | `4.4.2`         |
+| Kong      | `3.9.1`         | `3.9.5`         |
+| PgBouncer | `v1.24.1-p1`    | `v1.26.2-p0`    |
+| OPA       | `1.10.0-static` | `1.23.3-static` |
+| curl      | `8.16.0`        | `8.24.0`        |
+| kubectl   | `2.16.1`        | `1.38.0-1`      |
+
+:::warning[Saved values keep the old images]
+A values file saved from `helm show values` contains the image tags of the version it was saved from, and `helm upgrade` keeps using them. Before upgrading, remove `image.tag`, `opa.image.tag`, `curl.image.tag`, `kubectl.image.tag` and `timeQualityMonitor.image.tag` from the file, and any other image tag or digest that you did not set on purpose, so that the defaults of the new chart apply.
+:::
+
+The bundled RabbitMQ has to run 4.4.2, because the chart's broker configuration has a setting that RabbitMQ 4.2 does not know, and a 4.2 broker does not start with it. If your values set `messagingService.image.tag` or `messagingService.image.digest`, remove both. If you have to keep them, for example for your own registry, set the tag to `4.4.2` and the digest to the digest of that image: when a digest is set, it is used instead of the tag.
+
+RabbitMQ does not support downgrades. When restoring the platform from a pre-upgrade backup, restore the broker volume from that backup too.
 
 ### Quorum queues
 

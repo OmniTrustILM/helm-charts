@@ -47,6 +47,9 @@ Always make sure you save the `values.yaml` and all `--set` and `--set-file` opt
 > **Warning**
 > Be sure that you always save your previous configuration!
 
+> **Warning**
+> A saved `values.yaml` contains the image tag of the version it was saved from. Before upgrading to chart version 4.4.2, remove `image.tag` and `image.digest` from it, or set them to RabbitMQ 4.4.2. When a digest is set, it is used instead of the tag. The broker configuration of this chart has a setting that RabbitMQ 4.2 does not know, and a 4.2 broker does not start with it. Remove `curl.image.tag` as well to use the new curl image.
+
 For upgrading the installation, update your configuration and run:
 ```bash
 helm upgrade --namespace ilm -f values.yaml ilm-messaging-rabbitmq oci://hub.omnitrustregistry.com/ilm-helm/messaging-rabbitmq
@@ -109,7 +112,7 @@ The following values may be configured:
 | image.registry                               | `hub.omnitrustregistry.com`               | Docker registry name for the image                                                                                     |
 | image.repository                             | `ilm`              | Docker image repository name                                                                                           |
 | image.name                                   | `rabbitmq`     | Docker image name                                                                                                      |
-| image.tag                                    | `4.2.0`                   | Docker image tag                                                                                                       |
+| image.tag                                    | `4.4.2`                   | Docker image tag                                                                                                       |
 | image.digest                                 | `""`                      | Docker image digest, will override tag if specified                                                                    |
 | image.pullPolicy                             | `IfNotPresent`            | Image pull policy                                                                                                      |
 | image.pullSecrets                            | `[]`                      | Array of secret names for image pull                                                                                   |

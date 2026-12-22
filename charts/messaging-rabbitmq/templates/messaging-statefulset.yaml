@@ -208,7 +208,8 @@ spec:
                   - "sh"
                   - "-ec"
                   - |
-                    # Run in the background so the hook doesn't block or fail the pod
+                    # Run in the background so the hook doesn't block or fail the pod. The output is closed,
+                    # because Kubernetes otherwise waits for it before it publishes the pod's address
                     (
                       echo "[postStart] Waiting for RabbitMQ to start..."
                       # Retry await_startup until success or timeout (~8 minutes)
@@ -227,7 +228,7 @@ spec:
                       rabbitmqctl enable_feature_flag all || true
 
                       echo "[postStart] Done enabling feature flags."
-                    ) &
+                    ) >/dev/null 2>&1 &
                     exit 0
           {{- end }}
         {{- if $additionalSidecarContainers }}

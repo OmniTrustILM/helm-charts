@@ -74,7 +74,7 @@ image:
   registry: hub.omnitrustregistry.com
   repository: ilm
   name: kong
-  tag: 3.9.1
+  tag: 3.9.5
   # the digest to be used instead of the tag
   digest: ""
   pullPolicy: IfNotPresent
@@ -134,7 +134,7 @@ kubectl:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: kubectl
-    tag: 2.16.1
+    tag: 1.38.0-1
     # the digest to be used instead of the tag
     digest: ""
     pullPolicy: IfNotPresent
@@ -156,7 +156,7 @@ curl:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: curl
-    tag: 8.16.0
+    tag: 8.24.0
     # the digest to be used instead of the tag
     digest: ""
     pullPolicy: IfNotPresent

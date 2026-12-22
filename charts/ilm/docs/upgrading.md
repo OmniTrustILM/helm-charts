@@ -179,7 +179,7 @@ With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, 
 The chart comes from the connector's own repository, `oci://hub.omnitrustregistry.com/ilm-helm/otpki-connector`. Its object names and selectors are unchanged. Before the upgrade, check your `otpkiConnector` values:
 
 - Remove any `image.tag` or `image.digest` pin from an earlier release, and pass your complete values with `-f`, including `otpki.loginPasswordKey` or `existingSecret`, rather than `--reuse-values`, which does not take the defaults of the new chart.
-- `autoscaling` is no longer supported. With `autoscaling.enabled: true`, the chart left the replica count to an autoscaler of your own; it now always sets the count, which conflicts with an autoscaler. Remove the autoscaler and set the count with `global.replicaCount`, which is 1 by default and takes precedence over the connector's `replicaCount`.
+- `autoscaling` is no longer supported. With `autoscaling.enabled: true`, the chart left the replica count to an autoscaler of your own; it now always sets the count, which conflicts with an autoscaler. Remove the autoscaler: the connector then runs `global.replicaCount` replicas, 1 by default, like the platform's other components, and its own `replicaCount` does not take precedence. Raising the global count also scales Core and the other components.
 - The liveness probe is now enabled by default; `image.probes.liveness.enabled: false` turns it off.
 
 An upgrade now takes every old pod of the connector out of service before it starts new ones, so the connector is unavailable for a short time, also with several replicas. Set `strategy.rollingUpdate` to change this.

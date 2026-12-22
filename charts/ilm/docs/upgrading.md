@@ -48,33 +48,19 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 ## To 2.21.0
 
 :::warning[Before upgrading]
-- Back up the PostgreSQL database and plan a maintenance window: Core's database migration blocks writes while it runs and cannot be undone. If you run `helm upgrade` with `--wait`, set `--timeout` above Core's startup budget, for example `35m`. See [Core database migration](#core-database-migration).
-- With the bundled RabbitMQ, convert the existing queues to quorum queues before `helm upgrade`. It pauses the platform for a few minutes. See [Quorum queues](#quorum-queues).
-- With the Common Credential Provider enabled, the default, stop it right before `helm upgrade`. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
-- With the bundled Keycloak (`global.keycloak.enabled: true`), plan authentication downtime and stop every Keycloak pod right before `helm upgrade`. See [Keycloak 26.8.4](#keycloak-2684).
-- With `networkDiscoveryProvider.enabled: true`, let running discoveries finish first. See [Network discovery provider registration](#network-discovery-provider-registration).
-- Remove the image tags of the previous version from your saved values. See [Third-party images](#third-party-images).
-- With `otpkiConnector.enabled: true` and an OTPKI 1.0.x installation, move its `Connector` to connector 1.1.x outside this chart first. See [OTPKI connector](#otpki-connector).
+- Back up your databases. `helm rollback` does not undo the database migrations of this release.
+- Do not use `--atomic` (`--rollback-on-failure` in Helm 4). With `--wait`, set `--timeout` to `35m` or more.
+- Pass your values with `-f`, not with `--reuse-values`, and remove old image tags from them. See [Third-party images](#third-party-images).
+- If Argo CD or another tool syncs the release, turn its automatic sync off until the upgrade is done.
 :::
 
-### Core database migration
+Plan a maintenance window and follow this order:
 
-Core migrates its database when it starts. The migration builds indexes and rewrites rows in tables that can be large, such as `certificate`, `certificate_request` and `discovery_certificate`, and requests that write to a table wait while it is migrated. On a large installation this takes minutes, so plan a maintenance window. To see how large the affected tables are:
-
-```sql
-SELECT c.relname AS table_name, c.reltuples::bigint AS estimated_rows,
-       pg_size_pretty(pg_total_relation_size(c.oid)) AS size
-FROM pg_class c
-JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = 'core'
-  AND c.relname IN ('certificate', 'certificate_request', 'cryptographic_key', 'cryptographic_key_item',
-                    'discovery_certificate', 'group_association', 'owner_association', 'trigger_history')
-ORDER BY pg_total_relation_size(c.oid) DESC;
-```
-
-The migration cannot be undone, and neither `helm rollback` nor an earlier Core image reverses it. Back up the database right before the upgrade and check that the backup restores. To return to 2.20.x, restore that backup first.
-
-Core has about 30 minutes to start, as in 2.20.0 (`image.probes.startup.failureThreshold` × `periodSeconds`). If your database may need longer, or you override either value, keep the product above the migration time: a pod that is restarted during a migration step starts that step over. With `--wait`, a `--timeout` shorter than the migration reports the upgrade as failed while Core is still migrating. Do not use `--atomic` (`--rollback-on-failure` in Helm 4) for this upgrade: it would start the previous Core on a migrated database.
+1. Convert the queues of the bundled RabbitMQ. See [Quorum queues](#quorum-queues).
+2. Stop the Common Credential Provider. See [Common Credential Provider 1.5.0](#common-credential-provider-150).
+3. If you use the bundled Keycloak, stop its pods. See [Keycloak 26.8.4](#keycloak-2684).
+4. Run `helm upgrade`.
+5. If you use them, finish the steps for the [network discovery provider](#network-discovery-provider) and the [OTPKI connector](#otpki-connector). Both also have steps to do before the upgrade.
 
 ### Third-party images
 
@@ -89,168 +75,98 @@ The chart moves these images:
 | curl      | `8.16.0`        | `8.24.0`        |
 | kubectl   | `2.16.1`        | `1.38.0-1`      |
 
-:::warning[Saved values keep the old images]
-A values file saved from `helm show values` contains the image tags of the version it was saved from, and `helm upgrade` keeps using them. Before upgrading, remove `image.tag`, `opa.image.tag`, `curl.image.tag`, `kubectl.image.tag` and `timeQualityMonitor.image.tag` from the file, and any other image tag or digest that you did not set on purpose, so that the defaults of the new chart apply.
-:::
+A values file saved from `helm show values` keeps the old image tags. Remove every image tag and digest that you did not set on purpose, for the ILM components too.
 
-The bundled RabbitMQ has to run 4.4.2, because the chart's broker configuration has a setting that RabbitMQ 4.2 does not know, and a 4.2 broker does not start with it. If your values set `messagingService.image.tag` or `messagingService.image.digest`, remove both. If you have to keep them, for example for your own registry, set the tag to `4.4.2` and the digest to the digest of that image: when a digest is set, it is used instead of the tag.
-
-RabbitMQ does not support downgrades. When restoring the platform from a pre-upgrade backup, restore the broker volume from that backup too.
+The bundled RabbitMQ has to run 4.4.2, because an older broker does not start with the new configuration. If you use your own registry, set `messagingService.image.tag` to `4.4.2` and update `messagingService.image.digest` if you set it. RabbitMQ does not support downgrades: to go back to a backup from before the upgrade, restore the broker volume too.
 
 ### Quorum queues
 
-ILM's twelve queues are now [quorum queues](https://www.rabbitmq.com/docs/quorum-queues), and quorum is the default queue type of the platform virtual host, so the queues that provisioning creates for proxies and Core instances are quorum queues too. A quorum queue keeps its messages on several broker nodes: with three or more broker nodes (`messagingService.replicaCount`), each queue grows to three members as the nodes join, and then survives losing one node. Before maintenance on a broker node, check that it can be stopped with `rabbitmq-queues check_if_node_is_quorum_critical`. Quorum queues also work on a single node. ILM's twelve queues have no delivery limit, so, as with classic queues, a message that keeps failing is delivered again rather than dropped. The queues that provisioning creates for proxies and Core instances have RabbitMQ's default limit of 20 deliveries.
+The bundled RabbitMQ now uses [quorum queues](https://www.rabbitmq.com/docs/quorum-queues), which survive the loss of a node in a cluster of three or more. Convert an existing broker before `helm upgrade`, which fails otherwise. The conversion pauses the platform for a few minutes:
 
-The broker volume (`persistence.size`) now defaults to 1Gi, which leaves room for message backlogs and RabbitMQ's free disk limit. The broker rolls its quorum write-ahead log over at 32 MiB, so that a volume that keeps 100Mi still works while its queues are drained.
-
-The bundled broker now forms a cluster when it runs more than one node; before 2.21.0, additional nodes started but never joined the first one. Its node count is `messagingService.replicaCount` (default 1) and no longer follows `global.replicaCount`, so Core can run more replicas than the broker has nodes. A broker that ran several nodes only through `global.replicaCount` runs one node after the upgrade unless `messagingService.replicaCount` is set; since those nodes never clustered, set it to 3 or 5 when you want a clustered broker. Run one, three or five nodes: with two, the queues stop when either node does. A node counts as ready once it accepts AMQP connections, and a stopping node waits, for up to its grace period `messagingService.terminationGracePeriodSeconds` (default 600) less a minute for its shutdown, until every quorum queue keeps its majority without it, so a rolling update restarts one node at a time. The nodes find each other through the DNS domain of the Kubernetes cluster; if it is not `cluster.local`, set `messagingService.clustering.domain`. Reducing the number of nodes later needs manual steps for each node that leaves; see [Clustering](https://www.rabbitmq.com/docs/clustering) in the RabbitMQ documentation.
-
-A fresh installation needs no action.
-
-#### Bundled RabbitMQ
-
-An existing broker keeps its classic queues after `helm upgrade`: RabbitMQ skips queues that already exist when it loads the new definitions, and cannot change a queue's type in place. The broker's StatefulSet now starts its nodes in parallel, so that they can form the cluster again after a full restart, and has a 1Gi volume template. A StatefulSet cannot change either, so `helm upgrade` fails on the old one. Prepare the broker before upgrading:
-
-1. Back up the platform as before every upgrade.
-2. Run [`update_messaging_from_2.20.0_to_2.21.0.py`](https://github.com/OmniTrustILM/helm-charts/tree/main/charts/messaging-rabbitmq/scripts/update_messaging_from_2.20.0_to_2.21.0.py) with `kubectl` access to the release namespace. It needs Python 3.8 or later and nothing else, and also works for an installation of 2.19.0.
+1. Stop any client of your own that publishes to the `ilm` exchange. Keep the remote proxies running.
+2. Run [`update_messaging_from_2.20.0_to_2.21.0.py`](https://github.com/OmniTrustILM/helm-charts/tree/main/charts/messaging-rabbitmq/scripts/update_messaging_from_2.20.0_to_2.21.0.py) with `kubectl` access to the release namespace. It needs Python 3.8 or later:
 
    ```bash
    python3 update_messaging_from_2.20.0_to_2.21.0.py --namespace <namespace>
    ```
 
-3. Run `helm upgrade` right away.
+3. Continue with the upgrade right away. The script leaves the broker ready for the new chart.
 
-If Argo CD or another tool syncs the release, turn its automatic sync off before running the script, so that it does not start the stopped components or bring back the old StatefulSet, and turn it on again with the new chart version afterwards.
+If the script stops with an error, fix the cause and run it again in the same directory. It saves the broker's definitions there, with password hashes, so store that file like a credential.
 
-The script stops the API gateway and the scheduler, waits until Core has emptied ILM's queues and the remote proxies their own queues, refuses what the enrolled proxies publish, stops provisioning and Core, and waits until no other client that may publish to the `ilm` exchange is connected. The proxies stay connected and keep reading their own queues; their health checks and any other message they send fail until ILM runs again, so no proxy needs to be stopped. Stop any other client that publishes to the `ilm` exchange with the broker credentials, or the script stops and names its broker user. It then creates ILM's queues, Core's per-pod queues and the enrolled proxies' queues again as quorum queues, restores their bindings, among them the ones that connect enrolled proxies, and starts the components again. A proxy's queue empties only while the proxy is connected; the script names any queue that does not empty, and changes nothing. While it works, anything the broker cannot route, such as a reply from a remote proxy, waits in a queue `ilm-conversion.<exchange>` instead of being dropped; the broker then returns those messages to their queues, which can take a few minutes, and the script deletes the hold queue, or keeps it with any message that nothing routes. The latest-only queues `time-quality.config` and `time-quality.config-request` lose their one message, which Core publishes again when it starts. The time-quality monitor runs in the Core pod and stops with it. Finally, it grows the broker volumes to 1Gi where their StorageClass allows volume expansion, and deletes the broker's StatefulSet without its pods, so that `helm upgrade` can create it with the new start order and template. The broker keeps its node name and data.
+You need more steps if you use another virtual host than `/`, supply the messaging Secret yourself (`global.messaging.existingSecret`), or ran several broker nodes. See [Converting to quorum queues](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/messaging-rabbitmq/README.md#converting-to-quorum-queues) in the RabbitMQ chart.
 
-The script saves the broker's definitions to a local file first; the file contains the broker users' password hashes, so store it like a credential. If a queue does not empty within ten minutes (`--drain-timeout`), or a message reaches any of the queues being converted after the last check, the script starts the components again and changes nothing; run it again. If a later step fails or the script is interrupted, the components stay stopped: fix the cause and run the script again in the same directory to finish. Pass `--vhost` when the platform's virtual host (`global.messaging.virtualHost`) is not `/`, `--exchange` and `--proxy-exchange` when the broker's exchanges are not `ilm` and `ilm-proxy`, for example on a deployment that kept the pre-2.19.0 names `czertainly` and `czertainly-proxy` (the proxy exchange is `provisioningRabbitMq.bootstrap.proxy.exchange`), and `--ilm-namespace` when the broker runs in another namespace than ILM.
+Check these values:
 
-A broker without persistence (`persistence.enabled: false`) loses the queues and bindings that provisioning created, for proxies among them, whenever it restarts, and so also during this upgrade.
+- `messagingService.replicaCount`, 1 by default, now sets the number of broker nodes. `global.replicaCount` no longer does. For a cluster, set it to 3 or 5.
+- `messagingService.persistence.size` is now 1Gi by default, up from 100Mi.
+- If the DNS domain of your Kubernetes cluster is not `cluster.local`, set `messagingService.clustering.domain`.
 
-With `global.messaging.existingSecret`, the broker loads its definitions from your Secret, which this chart version does not change. After the conversion, convert the `messaging.definitions.json` your Secret holds, so that a rebuilt broker creates quorum queues too:
-
-```bash
-(umask 077
- kubectl get secret <your-secret> --namespace <namespace> -o jsonpath='{.data.messaging\.definitions\.json}' \
-  | base64 -d \
-  | jq '.vhosts |= map(.metadata.default_queue_type = "quorum")
-        | .queues |= map(.arguments += {"x-queue-type": "quorum", "x-delivery-limit": -1})' \
-  > definitions.json)
-```
-
-Store `definitions.json` as the `messaging.definitions.json` key of your Secret with the tool that manages it, then delete the file: it contains the broker users' passwords.
-
-##### Separate broker nodes
-
-Before 2.21.0, broker nodes beyond the first did not join it. Under RabbitMQ 4 they never finished starting, but a node that did start ran as a broker of its own, and clients may have used it. The script then stops before changing anything and names those pods. For each of them, check its queues:
-
-```bash
-kubectl exec <pod> --namespace <namespace> -c rabbitmq -- rabbitmqctl list_queues -p <vhost> name messages
-```
-
-When a queue there holds messages, let Core consume them or move them to the same queue on `messaging-statefulset-0`, for example with the [Shovel](https://www.rabbitmq.com/docs/shovel) plugin. When the queues of all those pods are empty, scale the broker down to its first node, so that the old StatefulSet does not start the others again, and delete the volumes of every node beyond the first:
-
-```bash
-kubectl scale statefulset messaging-statefulset --replicas=1 --namespace <namespace>
-kubectl delete pvc data-messaging-statefulset-<n> --namespace <namespace>
-```
-
-Then run the script again. Before `helm upgrade`, set `messagingService.replicaCount` to the number of nodes you want (3 or 5); `helm upgrade` starts the other nodes again with empty volumes, and they join the cluster.
-
-#### External RabbitMQ
-
-No action is required: ILM works with classic queues. To let ILM's queues survive the loss of a node on a clustered broker, convert them in a maintenance window, following the steps for an external broker in the [ILM operator's upgrade guide](https://github.com/OmniTrustILM/operator/blob/main/docs/site/upgrading.md#external-rabbitmq-convert-to-quorum-queues), which apply to a Helm installation as well; that section arrives with 2.21.0. Pause the API gateway, the scheduler, provisioning and Core with `kubectl scale`, and scale them back to their previous replica counts afterwards; the time-quality monitor runs in the Core pod and stops with Core.
-
-#### Azure Service Bus
-
-No action is required. Queue types exist only in RabbitMQ.
-
-### Azure Service Bus with Entra ID
-
-Two values now describe an external Azure Service Bus: `global.messaging.external.brokerType: servicebus`, which sets `BROKER_TYPE` and `BROKER_URL` on Core and the scheduler, and `global.messaging.external.authentication: entraId`, with which the chart no longer requires the messaging usernames and passwords of Core, the scheduler and the time-quality monitor. See [Azure Service Bus](./configurable-parameters.md#azure-service-bus).
-
-No action is required: an installation that sets neither value renders as before, including one that passes `BROKER_TYPE` and `BROKER_URL` through `additionalEnv`. After you set `brokerType: servicebus`, those two entries can go, unless your `BROKER_URL` carries options of your own; an entry you keep in `additionalEnv.variables` takes precedence over the chart's, while one in `additionalEnv.secrets` or `additionalEnv.configMaps` does not. To move from a shared access policy to Entra ID, set both values, add the Entra ID settings to Core's `additionalEnv` and to `schedulerService.additionalEnv`, and, with the time-quality monitor enabled, to `timeQualityMonitor.additionalEnv` (see [The time-quality monitor sidecar](./configurable-parameters.md#the-time-quality-monitor-sidecar)), then remove the messaging usernames and passwords from your values. Keys the chart wrote earlier can stay in its messaging Secret, so delete them there, or disable shared access keys on the namespace. Workload and managed identity for the monitor need 1.0.3, the chart's new default image; if your values pin `timeQualityMonitor.image.tag` or `timeQualityMonitor.image.digest` to an earlier image, move the pin in the same upgrade.
-
-### Connector response size
-
-Core accepts connector responses of up to 16 MB. In 2.20.x, responses of up to 20 MB could pass. If one of your connectors returns more than 16 MB, raise the limit in Core's environment:
-
-```yaml
-additionalEnv:
-  variables:
-    - name: CONNECTOR_API_CLIENT_MAX_IN_MEMORY_SIZE
-      value: 20MB
-```
-
-### Network discovery provider replicas
-
-The network discovery provider follows `global.replicaCount` again, as the other connectors do, and `networkDiscoveryProvider.replicaCount` no longer takes precedence over it. In 2.20.0 it could be held to one replica because a Discovery v2 run lived in the memory of the pod that started it; Core now keeps each run's position, so any replica serves any call. If you set `networkDiscoveryProvider.replicaCount: 1` with a higher `global.replicaCount`, the provider runs as many replicas as the rest of the platform after the upgrade, and each of them needs memory for the Discovery v2 slices it serves; see `image.resources` in the [chart's parameters](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/deploy/charts/network-discovery-provider/README.md#configurable-parameters).
-
-Those replicas must run provider 1.8.0 or later. If your values pin `networkDiscoveryProvider.image.tag` or `networkDiscoveryProvider.image.digest` from an earlier release, move it in the same upgrade: an earlier provider keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
-
-### Network discovery provider registration
-
-The chart now registers the network discovery provider as a v2 connector only, under the name `Network-Discovery-Provider-v2`, and no longer registers the deprecated v1 generation. An installation upgraded with the provider enabled keeps its v1 connector `Network-Discovery-Provider` and gains the v2 connector; Core refuses a second connector with the same name, which is why v2 has a name of its own. After the upgrade, approve `Network-Discovery-Provider-v2` under **Connectors**; with `registerConnectors: false`, or if the registration job could not reach Core, register it by hand as the provider's [integration guide](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/docs/site/integration-guide.md#registering-the-connector) describes. Discoveries can keep using the v1 connector, but a v1 discovery still running when its pod is replaced stays in progress, so let running discoveries finish before `helm upgrade`. Remove the v1 connector in the platform once nothing uses it; the chart does not remove it.
-
-The chart comes from the provider's own repository, `oci://hub.omnitrustregistry.com/ilm-helm/network-discovery-provider`, and its startup and readiness probes use `/v2/health/liveness` and `/v2/health/readiness`, which providers before 1.8.0 do not serve: remove any `networkDiscoveryProvider.image.tag` or `image.digest` pin from an earlier release, and pass your values with `-f` rather than `--reuse-values`, which keeps the 1.7.0 image. A Discovery v2 run needs Core 2.21.0. `networkDiscoveryProvider.autoscaling.enabled: true`, which used to leave the replica count to an autoscaler of your own, now creates the HorizontalPodAutoscaler `network-discovery-provider-hpa`, and its default CPU target needs `image.resources.requests.cpu`. If you set it, remove your own autoscaler and configure the chart's under `autoscaling`. Its object names and selectors are unchanged.
-
-### EJBCA NG connector
-
-With `ejbcaNgConnector.enabled: true`, the chart deploys EJBCA NG connector 1.13.1, the last 1.x release: it applies the discovery filters it ignored before and pages discovery results faster, and its database migrations add an index to the discovery certificate table.
-
-EJBCA NG connector 2.0, a rewrite that keeps no database, is not part of this chart. It does not upgrade 1.x in place: deploy it with its own chart next to 1.x, create the authorities, RA profiles and discoveries on it, then remove 1.x. See [Upgrade notes](https://github.com/OmniTrustILM/ejbca-ng-connector/blob/main/docs/site/deployment.md#upgrade-notes) in the connector's deployment guide.
+An external RabbitMQ needs no action, because ILM also works with classic queues. To convert its queues, follow [External RabbitMQ: convert to quorum queues](https://github.com/OmniTrustILM/operator/blob/main/docs/site/upgrading.md#external-rabbitmq-convert-to-quorum-queues) in the operator's guide, which applies to Helm installations too.
 
 ### Common Credential Provider 1.5.0
 
-The connector's 1.5.0 release adds the secret namespace to the primary key of its database table when it starts. A 1.4.x pod must not run beside it, because it reads and deletes secrets without the namespace. Stop every 1.4.x pod right before `helm upgrade`, after the queue conversion when you run it:
+The connector is enabled by default. Versions 1.4.x and 1.5.0 must not run side by side, because the older one can read and delete the wrong secrets. Stop it right before `helm upgrade`, which starts the new version:
 
 ```bash
 kubectl scale deployment common-credential-provider-deployment --replicas=0 --namespace <namespace>
 kubectl wait --for=delete pod -l app.kubernetes.io/name=common-credential-provider,pod-template-hash --timeout=120s --namespace <namespace>
 ```
 
-Use your own name in the selector if you changed `commonCredentialProvider.nameOverride`. When several installations share the database, stop the connector in each of them before you upgrade the first one.
+If you changed `commonCredentialProvider.nameOverride`, use your own name in the selector. If several installations share the database, stop the connector in all of them first.
 
-`helm upgrade` starts the connector again with its configured replica count. Until then, credentials and secrets it provides are not available. If Argo CD or another tool syncs the release, turn its automatic sync off first, so that it does not start the 1.4.x pods again. For the same reason, do not use `--atomic` (`--rollback-on-failure` in Helm 4) for this upgrade, and do not roll back once 1.5.0 has started: to return to 1.4.x, restore the database backup first.
+Check your `commonCredentialProvider` values:
 
-Its chart is now released from the [connector's repository](https://github.com/OmniTrustILM/common-credential-provider/tree/main/deploy/charts/common-credential-provider). The values under `commonCredentialProvider` keep their names, except that the `autoscaling` block is gone: the chart always sets the replica count, also when a HorizontalPodAutoscaler of your own scales the connector. The resource names and selectors are unchanged.
-
-- Pass your values with `-f` rather than `--reuse-values`, which carries over the old chart's defaults, the 1.4.0 image tag among them.
-- `global.replicaCount: 0` now applies to the connector too; before, it fell back to one replica.
-- If your values pin `commonCredentialProvider.image.tag` or `commonCredentialProvider.image.digest` to a 1.4.x image, remove the pin in the same upgrade.
-- Do not set the new value `commonCredentialProvider.encryptionKey.existingSecret` during this upgrade unless the Secret holds exactly the key the connector already uses. An installation that never set `ENCRYPTION_KEY` uses the connector's built-in key, and a different key makes its stored secrets unreadable. See [Encryption key](https://github.com/OmniTrustILM/common-credential-provider/blob/main/docs/site/deployment.md#encryption-key).
+- Do not set the new `encryptionKey.existingSecret` during this upgrade, unless the Secret holds the key the connector already uses. With another key, the stored secrets cannot be read. See [Encryption key](https://github.com/OmniTrustILM/common-credential-provider/blob/main/docs/site/deployment.md#encryption-key).
+- `autoscaling` is no longer supported. Remove an autoscaler of your own, because the chart always sets the replica count.
 
 ### Keycloak 26.8.4
 
-When internal Keycloak is enabled (`global.keycloak.enabled: true`), this chart upgrades it from 26.4.2 to 26.8.4 using `keycloak-optimized:26.8.4-0`.
+With `global.keycloak.enabled: true`, the chart upgrades Keycloak from 26.4.2 to 26.8.4. Stop every Keycloak pod before `helm upgrade`, following the [Keycloak upgrade procedure](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/keycloak-internal/README.md#upgrade). Users cannot sign in until the new version is running.
 
-Plan authentication downtime. After the queue conversion when you run it, follow the [Keycloak upgrade procedure](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/keycloak-internal/README.md#upgrade) using your ILM release name and values. All old Keycloak pods must be stopped and deleted before the new server migrates the database; the Deployment strategy remains unchanged, so an ordinary rolling `helm upgrade` does not provide this barrier. Back up the database after shutdown and restore the original replica count after the upgrade.
+If a client or service account of your own calls Keycloak's Admin REST API, assign the new client scope `kc-admin-api` to it after the upgrade. Its calls answer 401 without it.
 
-Keycloak's Admin REST API now accepts only access tokens with the `kc-admin-api` client scope. The upgrade adds the scope to every realm and assigns it to Keycloak's own admin clients, which ILM uses. If you call the Admin REST API with a client or service account of your own, assign `kc-admin-api` to that client after the upgrade; otherwise its calls answer 401. For the other changes, see Keycloak's [upgrading guide](https://www.keycloak.org/docs/latest/upgrading/index.html).
+### Network discovery provider
 
-### Generated administrator certificate
+This applies with `networkDiscoveryProvider.enabled: true`. The chart needs provider 1.8.0 or later.
 
-With `registerAdmin.source=generated`, upgrades now keep the internal admin CA among the trusted certificates. Earlier versions dropped it at the next upgrade, after which the Ingress refused the generated administrator certificate; this upgrade adds it back. With Helm 4, the upgrade can stop on a conflict over the trusted certificates; see [Upgrade failed - conflict on trusted-certificates](./troubleshooting.md#upgrade-failed---conflict-on-trusted-certificates).
-
-Installations with `registerAdmin.source=generated` also failed in the post-install hook: the bundled kubectl image could not create the administrator's PKCS#12 file, so the `admin-secret` Secret was missing. Installs now complete. An upgrade does not create the missing Secret; build the PKCS#12 file from `tls.crt` and `tls.key` of the `admin-certificate-secret` Secret instead.
-
-Core's ServiceAccount is no longer bound to the chart's Role, since Core does not call the Kubernetes API. The Role now renders only with `registerAdmin.enabled` and `registerAdmin.source=generated`, bound to `ilm-register-admin-sa`, the ServiceAccount the administrator registration hook now runs under. If containers you add to Core's pod call the Kubernetes API, bind the rights they need to Core's ServiceAccount yourself.
+- Before the upgrade, let running discoveries finish.
+- After the upgrade, approve the new connector `Network-Discovery-Provider-v2` under **Connectors**. Discoveries can keep using the old `Network-Discovery-Provider`; remove it once nothing uses it. With `registerConnectors: false`, [register the new connector](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/docs/site/integration-guide.md#registering-the-connector) by hand.
+- The provider runs `global.replicaCount` replicas. `networkDiscoveryProvider.replicaCount` no longer takes precedence.
+- `networkDiscoveryProvider.autoscaling.enabled: true` now creates a HorizontalPodAutoscaler. Remove your own, and set `networkDiscoveryProvider.image.resources.requests.cpu`, which the default target needs.
 
 ### OTPKI connector
 
-With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.x, which works only with OTPKI 2.x. OTPKI 2.x is a fresh installation, so the steps depend on the OTPKI that the connector serves:
+With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.0.0, which works only with OTPKI 2.x.
 
-- **OTPKI 2.x.** After `helm upgrade`, reconnect the OTPKI `Connector` in the platform. The registration job leaves an existing registration as it is, and the platform learns what a connector supports only when it registers or reconnects it. Until then, it does not follow a request that OTPKI holds for approval and does not offer the connector for discovery.
-- **OTPKI 1.0.x.** Before `helm upgrade`, deploy connector 1.1.x outside this chart and change the URL of the OTPKI `Connector` in the platform to that deployment, so that the certificates of the installation stay manageable. Deploy it in another namespace, for example with the standalone `otpki-connector` chart at version 1.1.0, whose resource names are the same as this release's; the URL is then `http://otpki-connector-service.<namespace>:8080`. Keep the login password key setting of the chart's connector, `otpkiConnector.otpki.loginPasswordKey` or the Secret named in `otpkiConnector.existingSecret` copied to that namespace: any other setting makes renewal fail for every existing end entity, see [Password configuration](https://docs.otilm.com/docs/certificate-key/integration-guides/otpki-connector/configure-profiles#password-configuration). Register the chart's connector 2.x by hand under another name, or set `otpkiConnector.enabled: false` if you do not use OTPKI 2.x yet.
+**With OTPKI 2.x,** reconnect the OTPKI connector in the platform after the upgrade, so that the platform learns what the new version supports.
 
-The chart comes from the connector's own repository, `oci://hub.omnitrustregistry.com/ilm-helm/otpki-connector`. Its object names and selectors are unchanged. Before the upgrade, check your `otpkiConnector` values:
+**With OTPKI 1.0.x,** keep connector 1.1.x. Before the upgrade:
 
-- Remove any `image.tag` or `image.digest` pin from an earlier release, and pass your complete values with `-f`, including `otpki.loginPasswordKey` or `existingSecret`, rather than `--reuse-values`, which does not take the defaults of the new chart.
-- `autoscaling` is no longer supported. With `autoscaling.enabled: true`, the chart left the replica count to an autoscaler of your own; it now always sets the count, which conflicts with an autoscaler. Remove the autoscaler: the connector then runs `global.replicaCount` replicas, 1 by default, like the platform's other components, and its own `replicaCount` does not take precedence. Raising the global count also scales Core and the other components.
-- The liveness probe is now enabled by default; `image.probes.liveness.enabled: false` turns it off.
+1. Install the `otpki-connector` chart, version 1.1.0, in another namespace. Give it the same `otpki.loginPasswordKey`, or a copy of the Secret named in `otpkiConnector.existingSecret`. With another key, renewal fails for every existing end entity.
+2. In the platform, change the connector's URL to `http://otpki-connector-service.<namespace>:8080`.
+3. Set `otpkiConnector.enabled: false`. If you also use OTPKI 2.x, leave it enabled and register the new connector by hand under another name.
 
-An upgrade now takes every old pod of the connector out of service before it starts new ones, so the connector is unavailable for a short time, also with several replicas. Set `strategy.rollingUpdate` to change this.
+`otpkiConnector.autoscaling` is no longer supported: the connector runs `global.replicaCount` replicas. Remove an autoscaler of your own.
+
+### EJBCA NG connector
+
+No action is required. The chart keeps the 1.x connector, now 1.13.1. Version 2.0 has its own chart and does not upgrade 1.x in place; see its [Upgrade notes](https://github.com/OmniTrustILM/ejbca-ng-connector/blob/main/docs/site/deployment.md#upgrade-notes).
+
+### Azure Service Bus
+
+No action is required. The chart now has its own settings for Azure Service Bus and Microsoft Entra ID, so you no longer have to pass them through `additionalEnv`. See [Azure Service Bus](./configurable-parameters.md#azure-service-bus). When you move from a shared access policy to Entra ID, also delete its keys from the messaging Secret, or disable them on the namespace.
+
+### Generated administrator certificate
+
+This applies with `registerAdmin.source=generated`.
+
+- Upgrades now keep the internal admin CA among the trusted certificates. With Helm 4, the upgrade can stop on a conflict; see [Upgrade failed - conflict on trusted-certificates](./troubleshooting.md#upgrade-failed---conflict-on-trusted-certificates).
+- If an earlier installation did not create the `admin-secret` Secret, the upgrade does not add it. Build the PKCS#12 file from `tls.crt` and `tls.key` of the `admin-certificate-secret` Secret.
+
+### Core service account
+
+Core's ServiceAccount no longer has access to the Kubernetes API. If containers that you add to Core's pod need it, bind the rights yourself.
 
 ## To 2.20.0
 

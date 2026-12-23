@@ -47,7 +47,7 @@ Always make sure you save the `values.yaml` and all `--set` and `--set-file` opt
 > **Warning**
 > Be sure that you always save your previous configuration!
 
-The chart uses `keycloak-optimized:26.8.1-0`.
+The chart uses `keycloak-optimized:26.8.4-0`.
 
 Upgrading from Keycloak 26.4.x to 26.8.x requires authentication downtime: [Keycloak minor upgrades require all old instances to stop before database migration](https://www.keycloak.org/docs/latest/upgrading/index.html#_prep_migration). The Deployment uses rolling updates, so stop the old pods explicitly before upgrading. Suspend any autoscaler or external reconciler that could restart them during this maintenance window.
 
@@ -64,18 +64,18 @@ kubectl wait --for=delete pod --namespace "$keycloak_namespace" --selector "app.
 
 Continue only after the wait succeeds and every old Keycloak pod has terminated. Back up the Keycloak database, configuration, and themes at this point; rolling back the migrated database requires restoring that backup.
 
-Saved values override the new chart defaults. Before upgrading, set `image.tag` to `26.8.1-0` for a standalone installation, or `keycloakInternal.image.tag` to `26.8.1-0` when bundled with ILM.
+Saved values override the new chart defaults. Before upgrading, set `image.tag` to `26.8.4-0` for a standalone installation, or `keycloakInternal.image.tag` to `26.8.4-0` when bundled with ILM.
 
 Upgrade the matching chart with those saved values. For a standalone installation:
 
 ```bash
-helm upgrade --namespace "$keycloak_namespace" -f values.yaml "$keycloak_release" oci://hub.omnitrustregistry.com/ilm-helm/keycloak-internal --version 26.8.1-0
+helm upgrade --namespace "$keycloak_namespace" -f values.yaml "$keycloak_release" oci://hub.omnitrustregistry.com/ilm-helm/keycloak-internal --version 26.8.4-0
 ```
 
-For Keycloak bundled with ILM, use your ILM values and release name instead:
+For Keycloak bundled with ILM, first complete the other steps in [To 2.21.0](../ilm/docs/upgrading.md#to-2210). Without them, the upgrade fails halfway. Then use your ILM values and release name:
 
 ```bash
-helm upgrade --namespace "$keycloak_namespace" -f values.yaml "$keycloak_release" oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.20.0-1
+helm upgrade --namespace "$keycloak_namespace" -f values.yaml "$keycloak_release" oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.21.0
 ```
 
 After the upgrade succeeds, restore the original replica count explicitly, wait for readiness, and resume any suspended autoscaler or reconciler:
@@ -154,7 +154,7 @@ The following values may be configured:
 | image.registry                                 | `hub.omnitrustregistry.com`            | Docker registry name for the image                                                                                     |
 | image.repository                               | `ilm`                                  | Docker image repository name                                                                                           |
 | image.name                                     | `keycloak-optimized`                   | Docker image name                                                                                                      |
-| image.tag                                      | `26.8.1-0`                             | Docker image tag                                                                                                       |
+| image.tag                                      | `26.8.4-0`                             | Docker image tag                                                                                                       |
 | image.digest                                   | `""`                                   | Docker image digest, will override tag if specified                                                                    |
 | image.pullPolicy                               | `IfNotPresent`                         | Image pull policy                                                                                                      |
 | image.pullSecrets                              | `[]`                                   | Array of secret names for image pull                                                                                   |
@@ -203,7 +203,7 @@ The following values may be configured:
 | theme.image.registry                                 | `hub.omnitrustregistry.com` | Docker registry name for the image                  |
 | theme.image.repository                               | `ilm`                       | Docker image repository name                        |
 | theme.image.name                                     | `keycloak-theme`            | Docker image name                                   |
-| theme.image.tag                                      | `0.1.4`                     | Docker image tag                                    |
+| theme.image.tag                                      | `0.1.5`                     | Docker image tag                                    |
 | theme.image.digest                                   | `""`                        | Docker image digest, will override tag if specified |
 | theme.image.pullPolicy                               | `IfNotPresent`              | Image pull policy                                   |
 | theme.image.pullSecrets                              | `[]`                        | Array of secret names for image pull                |

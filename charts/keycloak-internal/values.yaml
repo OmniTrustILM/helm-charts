@@ -132,7 +132,7 @@ image:
   registry: hub.omnitrustregistry.com
   repository: ilm
   name: keycloak-optimized
-  tag: 26.8.1-0
+  tag: 26.8.4-0
   # the digest to be used instead of the tag
   digest: ""
   pullPolicy: IfNotPresent
@@ -198,7 +198,7 @@ theme:
     registry: hub.omnitrustregistry.com
     repository: ilm
     name: keycloak-theme
-    tag: 0.1.4
+    tag: 0.1.5
     # the digest to be used instead of the tag
     digest: ""
     pullPolicy: IfNotPresent

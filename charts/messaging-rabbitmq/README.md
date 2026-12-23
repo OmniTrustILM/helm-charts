@@ -55,7 +55,52 @@ For upgrading the installation, update your configuration and run:
 helm upgrade --namespace ilm -f values.yaml ilm-messaging-rabbitmq oci://hub.omnitrustregistry.com/ilm-helm/messaging-rabbitmq
 ```
 
-Since ILM 2.21.0, the chart declares ILM's queues as quorum queues and the volume defaults to 1Gi. Before upgrading a broker from an earlier version, run [`scripts/update_messaging_from_2.20.0_to_2.21.0.py`](scripts/update_messaging_from_2.20.0_to_2.21.0.py) in the namespace of the ILM release that uses the broker, as described in [Quorum queues](../ilm/docs/upgrading.md#quorum-queues).
+Before you upgrade a broker from before ILM 2.21.0, see [Converting to quorum queues](#converting-to-quorum-queues).
+
+### Converting to quorum queues
+
+ILM 2.21.0 uses quorum queues. Convert a broker from an earlier version with [`scripts/update_messaging_from_2.20.0_to_2.21.0.py`](scripts/update_messaging_from_2.20.0_to_2.21.0.py), following the steps in [Quorum queues](../ilm/docs/upgrading.md#quorum-queues). The script pauses ILM, waits until the queues are empty, creates them again and starts ILM. With `persistence.enabled: false`, the broker loses the queues of the remote proxies when it restarts during the upgrade.
+
+If the script stops before it changes anything, it starts ILM again. If it stops later, ILM stays paused: fix the cause and run the script again in the same directory to finish. A queue of a remote proxy empties only while that proxy is connected.
+
+| Option | Use it when |
+|---|---|
+| `--vhost` | the virtual host (`global.messaging.virtualHost`) is not `/` |
+| `--exchange`, `--proxy-exchange` | the exchanges are not `ilm` and `ilm-proxy`, for example `czertainly` and `czertainly-proxy` |
+| `--ilm-namespace` | the broker runs in another namespace than ILM |
+| `--drain-timeout` | the queues need more than 600 seconds to empty |
+
+#### Your own messaging Secret
+
+With `global.messaging.existingSecret`, also convert the definitions in your Secret, so that a rebuilt broker creates quorum queues:
+
+```bash
+(umask 077
+ kubectl get secret <your-secret> --namespace <namespace> -o jsonpath='{.data.messaging\.definitions\.json}' \
+  | base64 -d \
+  | jq '.vhosts |= map(.metadata.default_queue_type = "quorum")
+        | .queues |= map(.arguments += {"x-queue-type": "quorum", "x-delivery-limit": -1})' \
+  > definitions.json)
+```
+
+Store the file as the `messaging.definitions.json` key of your Secret, then delete it: it contains the broker users' passwords.
+
+#### Several broker nodes
+
+Before ILM 2.21.0, additional broker nodes never joined the first one. If any are running, the script changes nothing and names their pods. Check the queues of each:
+
+```bash
+kubectl exec <pod> --namespace <namespace> -c rabbitmq -- rabbitmqctl list_queues -p <vhost> name messages
+```
+
+Let Core consume any messages, or move them to `messaging-statefulset-0`, for example with the [Shovel](https://www.rabbitmq.com/docs/shovel) plugin. When all those queues are empty, keep only the first node, delete the volumes of the others, and run the script again:
+
+```bash
+kubectl scale statefulset messaging-statefulset --replicas=1 --namespace <namespace>
+kubectl delete pvc data-messaging-statefulset-<n> --namespace <namespace>
+```
+
+For a cluster, set `replicaCount` (`messagingService.replicaCount` in the ILM chart) to 3 or 5 before you upgrade. With two nodes, the queues stop when either node does.
 
 ### Uninstall
 

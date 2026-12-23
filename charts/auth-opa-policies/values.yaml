@@ -61,7 +61,7 @@ image:
   registry: hub.omnitrustregistry.com
   repository: ilm
   name: auth-opa-policies
-  tag: 1.4.1
+  tag: 1.4.2
   # the digest to be used instead of the tag
   digest: ""
   pullPolicy: IfNotPresent

@@ -26,7 +26,7 @@
 # enable needs the Keycloak features token-exchange-delegation, parameterized-scopes and, unless --no-cimd, cimd.
 # --dry-run prints the planned changes and writes nothing.
 #
-# This script was tested on Keycloak 26.8.1.
+# This script was tested on Keycloak 26.8.1 and 26.8.4.
 
 import argparse
 import copy

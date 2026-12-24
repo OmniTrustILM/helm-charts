@@ -1,55 +1,55 @@
 dependencies:
 - name: keycloak-internal
   repository: file://../keycloak-internal
-  version: 26.8.4-0-1-develop
+  version: 26.8.4-0-2-develop
 - name: common-credential-provider
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.5.0-1-develop
 - name: ejbca-ng-connector
   repository: file://../ejbca-ng-connector
-  version: 1.13.1-1-develop
+  version: 1.13.1-2-develop
 - name: external-authority-provider
   repository: file://../external-authority-provider
-  version: 1.0.0-2-develop
+  version: 1.0.0-3-develop
 - name: pyadcs-connector
   repository: file://../pyadcs-connector
-  version: 1.2.1-2-develop
+  version: 1.2.1-3-develop
 - name: otpki-connector
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 2.0.0-1-develop
 - name: x509-compliance-provider
   repository: file://../x509-compliance-provider
-  version: 1.3.1-5-develop
+  version: 1.3.1-6-develop
 - name: cryptosense-discovery-provider
   repository: file://../cryptosense-discovery-provider
-  version: 1.4.1-5-develop
+  version: 1.4.1-6-develop
 - name: ct-logs-discovery-provider
   repository: file://../ct-logs-discovery-provider
-  version: 1.0.3-2-develop
+  version: 1.0.3-3-develop
 - name: network-discovery-provider
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.8.0-1-develop
 - name: keystore-entity-provider
   repository: file://../keystore-entity-provider
-  version: 1.4.2-6-develop
+  version: 1.4.2-7-develop
 - name: software-cryptography-provider
   repository: file://../software-cryptography-provider
-  version: 1.5.0-1-develop
+  version: 1.5.0-2-develop
 - name: email-notification-provider
   repository: file://../email-notification-provider
-  version: 1.3.0-2-develop
+  version: 1.3.0-3-develop
 - name: webhook-notification-provider
   repository: file://../webhook-notification-provider
-  version: 1.1.0-2-develop
+  version: 1.1.0-3-develop
 - name: hashicorp-vault-connector
   repository: file://../hashicorp-vault-connector
-  version: 1.2.1-2-develop
+  version: 1.2.1-3-develop
 - name: timestamp-formatting-connector
   repository: file://../timestamp-formatting-connector
-  version: 1.2.0-1-develop
+  version: 1.2.0-2-develop
 - name: utils-service
   repository: file://../utils-service
-  version: 1.0.2-4-develop
+  version: 1.0.2-5-develop
 - name: mcp-server
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.0.0-1-develop
@@ -58,27 +58,27 @@ dependencies:
   version: 2.0.0
 - name: api-gateway-kong
   repository: file://../api-gateway-kong
-  version: 3.9.5-1-develop
+  version: 3.9.5-2-develop
 - name: fe-administrator
   repository: file://../fe-administrator
-  version: 2.21.0-1-develop
+  version: 2.21.0-2-develop
 - name: auth-service
   repository: file://../auth-service
-  version: 1.8.0-2-develop
+  version: 1.8.0-3-develop
 - name: auth-opa-policies
   repository: file://../auth-opa-policies
-  version: 1.4.2-1-develop
+  version: 1.4.2-2-develop
 - name: messaging-rabbitmq
   repository: file://../messaging-rabbitmq
-  version: 4.4.2-1-develop
+  version: 4.4.2-2-develop
 - name: scheduler-service
   repository: file://../scheduler-service
-  version: 1.3.0-1-develop
+  version: 1.3.0-2-develop
 - name: provisioning-rabbitmq
   repository: file://../provisioning-rabbitmq
-  version: 1.0.0-6-develop
+  version: 1.0.0-7-develop
 - name: pg-bouncer
   repository: file://../pg-bouncer
-  version: 1.26.2-p0-1-develop
-digest: sha256:ea0b3611dcb09d6df33152825cfa6b7cb7f508084259eda5715ea5b22b5dd776
-generated: "2026-12-24T19:08:55.053145+01:00"
+  version: 1.26.2-p0-2-develop
+digest: sha256:4c270f978d1d554dbb3bcb1ca388bf7752ca2f7171b299021cc5cb193aca410d
+generated: "2026-12-24T19:57:28.640917+01:00"

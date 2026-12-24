@@ -29,4 +29,4 @@ sources:
   - https://docs.otilm.com
   - https://github.com/revomatico/docker-kong-oidc
   - https://github.com/revomatico/kong-oidc
-version: 3.9.5-1-develop
+version: 3.9.5-2-develop

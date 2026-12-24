@@ -3,7 +3,10 @@ kind: Pod
 metadata:
   name: "{{ include "fe-administrator.fullname" . }}-test-connection"
   labels:
-    {{- include "fe-administrator.labels" . | nindent 4 }}
+    {{- /* without the selector labels, so that the pod does not become an endpoint of the Service it tests */}}
+    helm.sh/chart: {{ include "fe-administrator.chart" . }}
+    app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
   annotations:
     "helm.sh/hook": test
 spec:

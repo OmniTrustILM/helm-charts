@@ -3,7 +3,10 @@ kind: Pod
 metadata:
   name: "{{ include "pg-bouncer.fullname" . }}-test-connection"
   labels:
-    {{- include "pg-bouncer.labels" . | nindent 4 }}
+    {{- /* without the selector labels, so that the pod does not become an endpoint of the Service it tests */}}
+    helm.sh/chart: {{ include "pg-bouncer.chart" . }}
+    app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
   annotations:
     "helm.sh/hook": test
 spec:
@@ -15,7 +18,7 @@ spec:
         - -c
         - |
           echo "Attempting to connect to pg-bouncer-service on port 5432 with curl..."
-          if curl --connect-timeout 5 --silent --output /dev/null telnet://pg-bouncer-service:5432; then
+          if curl --connect-timeout 5 --retry 5 --retry-delay 5 --retry-all-errors --silent --output /dev/null telnet://pg-bouncer-service:5432; then
             echo "Connection succeeded!"
             exit 0
           else

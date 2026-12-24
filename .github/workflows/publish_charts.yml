@@ -200,16 +200,6 @@ jobs:
           }
           
           # we need to release the charts in the correct order because of dependencies
-          # first is the library chart
-          
-          # check if the library chart has changed
-          if [[ $changed_charts == *"charts/ilm-lib"* ]]; then
-            echo "charts/ilm-lib has changed, releasing it first"
-            release_chart charts/ilm-lib
-            # remove the library chart from the list of changed charts
-            changed_charts=$(echo $changed_charts | sed s:charts/ilm-lib::)
-          fi
-          
           umbrella_changed=false
           # ilm umbrella chart must be released as last one
           if [[ $changed_charts == *"charts/ilm"* ]]; then

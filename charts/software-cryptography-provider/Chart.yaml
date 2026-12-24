@@ -7,10 +7,9 @@ description: A Helm chart for Software Cryptography Provider for ILM platform.
 home: https://github.com/OmniTrustILM/ilm
 icon: https://raw.githubusercontent.com/OmniTrustILM/ilm/main/icon/ot-icon-color.svg
 dependencies:
-  - name: ilm-lib
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../ilm-lib
-    version: 1.4.2-2
+  - name: chart-lib
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
+    version: 2.0.0
 keywords:
   - ilm
   - trust
@@ -29,4 +28,4 @@ sources:
   - https://github.com/OmniTrustILM/ilm
   - https://omnitrust.com
   - https://docs.otilm.com
-version: 1.5.0
+version: 1.5.0-1-develop

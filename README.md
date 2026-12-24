@@ -16,7 +16,7 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 ### List of charts
 
 **Library**
-- [ILM Library](charts/ilm-lib)
+- [Chart Library](https://github.com/OmniTrustILM/helm-common/tree/main/charts/chart-lib)
 
 **Core**
 - [ILM](charts/ilm) (**umbrella chart**)

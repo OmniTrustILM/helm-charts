@@ -19,7 +19,7 @@ helm lint charts/<chart-name>
 
 ### Dependency Management
 ```bash
-# Update all chart dependencies (order matters: lib first, umbrella last)
+# Update all chart dependencies (order matters: umbrella last)
 ./update-all-dependencies.sh
 
 # Update a single chart's dependencies
@@ -29,7 +29,7 @@ helm dependency update charts/<chart-name> --skip-refresh
 ### Testing
 ```bash
 # Run chart-testing install tests (requires a running Kubernetes cluster)
-ct install --namespace chart-testing --target-branch main --excluded-charts ilm-lib
+ct install --namespace chart-testing --target-branch main
 
 # Template a chart locally for inspection
 helm template charts/<chart-name>
@@ -38,17 +38,17 @@ helm template charts/<chart-name>
 ## Architecture
 
 ### Chart Hierarchy
-- **`ilm-lib`** — Library chart providing shared helpers (image rendering, JDBC/connection string formatting, volume/secret utilities). All other charts depend on it.
+- **`chart-lib`** — Library chart providing shared helpers (image rendering, JDBC/connection string formatting, volume/secret utilities). All charts depend on it. It is released from [helm-common](https://github.com/OmniTrustILM/helm-common), so the charts take it from `oci://hub.omnitrustregistry.com/ilm-helm`.
 - **`ilm`** — Umbrella chart that bundles all components. Optional subcharts are toggled via `condition` fields in `Chart.yaml` (e.g., `commonCredentialProvider.enabled`).
 - **Individual charts** — Each service/connector/provider has its own chart in `charts/` and can be installed standalone.
 
 ### Dependency Order
-`ilm-lib` → all subcharts (no inter-dependencies) → `ilm` umbrella (last). This order is enforced in `update-all-dependencies.sh` and the publish workflow.
+All subcharts (`messaging-rabbitmq` before `scheduler-service` and `provisioning-rabbitmq`, which depend on it) → `ilm` umbrella (last). This order is enforced in `update-all-dependencies.sh` and the publish workflow.
 
-### Library Helpers (ilm-lib)
-All charts use helpers from `charts/ilm-lib/templates/`:
-- `_images.yaml` — `ilm-lib.images.image` for image references, `ilm-lib.images.pullSecrets` for pull secrets
-- `_util.yaml` — `ilm-lib.util.merge` for YAML merging, `ilm-lib.util.format.jdbcUrl` / `ilm-lib.util.format.netUrl` for DB connection strings
+### Library Helpers (chart-lib)
+All charts use helpers from `charts/chart-lib/templates/` in `helm-common`, whose README lists them all:
+- `_images.yaml` — `chart-lib.images.image` for image references, `chart-lib.images.pullSecrets` for pull secrets
+- `_util.yaml` — `chart-lib.util.merge` for YAML merging, `chart-lib.util.format.jdbcUrl` / `chart-lib.util.format.netUrl` for DB connection strings
 - `_volumes.yaml`, `_secrets.yaml`, `_persistence.yaml`, `_customizations.yaml`, `_tplvalues.yaml`, `_trusted-certificates-secret.yaml`
 
 ### Global Values Pattern
@@ -66,10 +66,10 @@ Individual charts merge global and local values using `pluck` (e.g., `pluck "hos
 Each application chart follows a consistent structure:
 ```
 charts/<name>/
-  Chart.yaml          # Depends on ilm-lib
+  Chart.yaml          # Depends on chart-lib
   values.yaml
   templates/
-    _helpers.tpl       # Chart-specific helpers wrapping ilm-lib
+    _helpers.tpl       # Chart-specific helpers wrapping chart-lib
     <name>-deployment.yaml
     <name>-service.yaml
     <name>-secret.yaml
@@ -90,10 +90,12 @@ charts/<name>/
 - **PR checks** (`check_pr.yml`) — Detects changed charts, validates version format, runs linting
 - **Testing** (`test_charts.yml`) — Dispatched after PR check; runs lint + install tests on KinD cluster with PostgreSQL 19 and mailserver services
 - **Publishing** (`publish_charts.yml`) — On push to main or tag; packages, pushes to `oci://hub.omnitrustregistry.com/ilm-helm`, signs with Cosign
-- Charts are published in dependency order; `ilm-lib` excluded from install tests (library chart)
+- Charts are published in dependency order: the umbrella last
 - The `ilm` umbrella packages a frozen copy of every subchart, so a change to *any* chart also triggers the umbrella — even when `charts/ilm`'s own files are untouched. All three workflows detect this case (`umbrella_in_set`) and additionally lint the umbrella (`check_pr.yml`, `publish_charts.yml`), install-test it on KinD (`test_charts.yml`), and repackage + republish it (`publish_charts.yml`). This keeps the deployed umbrella artifact in sync with its subcharts (it would otherwise embed the pre-change copy)
 
 ## Release Preparation
+
+Charts are released in this order, each only when it changed: `chart-lib` in `helm-common`, then the connector charts in their own repositories, then the charts here.
 
 Cutting a platform release (e.g. `2.19.0`) means moving every chart off its development version. The steps below reflect how the workflows behave, not just convention.
 
@@ -102,16 +104,16 @@ Cutting a platform release (e.g. `2.19.0`) means moving every chart off its deve
 3. **Apply the two chart-version rules.** When a chart's `appVersion` advances, its `version` becomes the plain new appVersion and the `-PATCH` counter is dropped (`1.6.3-2` → `1.7.0`). When only chart content changed, keep the counter and strip the suffix (`1.0.2-4-develop` → `1.0.2-4`). A chart being released for the first time drops the counter too (`1.0.0-1-develop` → `1.0.0`).
 4. **Keep `appVersion`, `values.yaml` `image.tag`, and the `image.tag` row in `README.md` in sync.** They drift easily — `scheduler-service` shipped 2.18.0 with `appVersion: 1.1.1` and `tag: 1.1.0`. The umbrella's core tag lives in `charts/ilm/values.yaml` and is documented in `charts/ilm/docs/configurable-parameters.md`.
 5. **Touch only charts that actually change.** Publishing is driven by `ct list-changed`, and a chart in the changed set is re-packaged and pushed at whatever version its `Chart.yaml` names. Editing an unchanged chart — even only its `Chart.lock` — makes the workflow push a version that is already in the registry. Charts with no commits since the previous release tag should be left byte-identical. Confirm with `git log <previous-release-commit>..HEAD -- charts/<name>`.
-6. **Move the dependencies from other repositories to released versions.** `common-credential-provider`, `mcp-server`, `network-discovery-provider` (released from `ip-discovery-provider`) and `otpki-connector` come from the registry, so the workflows' version checks do not see them. Their charts and images must be released first; then pin the released chart versions in `charts/ilm/Chart.yaml`.
+6. **Move the dependencies from other repositories to released versions.** `common-credential-provider`, `mcp-server`, `network-discovery-provider` (released from `ip-discovery-provider`) and `otpki-connector` come from the registry, so the workflows' version checks do not see them. Their charts and images must be released first; then pin the released chart versions in `charts/ilm/Chart.yaml`. The same holds for `chart-lib`, which every `Chart.yaml` pins: a new library version is a change of every chart that takes it. A chart from another repository has to depend on `chart-lib` too: the `ilm-lib` `1.4.2-1` that older ones bundle fails to render a customization list, such as `additionalEnv.variables`, that is set both in `global` and for that chart.
 7. **Sync the umbrella and regenerate the locks**, then verify with `ct lint --target-branch main --check-version-increment=false` and by rendering the umbrella against each file in `charts/ilm/ci/`.
 8. **Merge, then tag.** The merge commit on `main` makes `publish_charts.yml` fail its "Check for Development Versions" step by design — that gate only accepts `-develop` on branch pushes. The actual publish happens on the subsequent `X.Y.Z` tag push, which runs the mirror-image check. Do not "fix" the failed run on `main`.
 
 ## Development Notes
 
-- Chart dependencies use `repository: file://../<chart-name>` for local development (commented-out OCI references show production registry)
+- Dependencies on charts of this repository use `repository: file://../<chart-name>` for local development (commented-out OCI references show production registry)
 - Test values for various deployment scenarios are in `for-testing/` and `charts/ilm/ci/`
 - Dummy certificates in `dummy-certificates/` are included by default for dev/testing
-- `common-credential-provider`, `mcp-server`, `network-discovery-provider` and `otpki-connector` are released from their own repositories, so the umbrella takes them from `oci://hub.omnitrustregistry.com/ilm-helm`. Never add a chart folder with one of these names here: the publish workflow would push a second, competing version and move its `0.0.0` tag
+- `chart-lib`, `common-credential-provider`, `mcp-server`, `network-discovery-provider` and `otpki-connector` are released from their own repositories, so the charts take them from `oci://hub.omnitrustregistry.com/ilm-helm`. Never add a chart folder with one of these names here: the publish workflow would push a second, competing version and move its `0.0.0` tag
 - When adding a new chart, add it to `update-all-dependencies.sh` and if it's a subchart of the umbrella, add a dependency entry in `charts/ilm/Chart.yaml`
 - When bumping a subchart's `version`, also bump its matching dependency `version:` in `charts/ilm/Chart.yaml` (the umbrella pins each subchart to an exact version) and run `helm dependency update charts/ilm`. CI now runs `helm dependency update charts/ilm` on any chart change, so a mismatch fails the workflow with a cryptic `can't get a valid version for dependency` error. A version bump also puts `charts/ilm` directly in the changed set.
 - `messaging-rabbitmq` is a dependency of `scheduler-service` and `provisioning-rabbitmq` as well as of the umbrella, so bumping it means updating three dependency entries and regenerating three `Chart.lock` files

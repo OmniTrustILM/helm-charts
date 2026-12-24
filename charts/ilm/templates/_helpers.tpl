@@ -123,28 +123,28 @@ registerConnectors: true
 Return the image name
 */}}
 {{- define "ilm.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.image "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the image name of the OPA
 */}}
 {{- define "ilm.opa.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.opa.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.opa.image "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the image name of the curl
 */}}
 {{- define "ilm.curl.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.curl.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.curl.image "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the image name of the kubectl
 */}}
 {{- define "ilm.kubectl.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.kubectl.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.kubectl.image "global" .Values.global) }}
 {{- end -}}
 
 {{/*
@@ -155,114 +155,114 @@ Return the image pull secret names
 {{- if .Values.timeQualityMonitor }}
 {{- $images = append $images .Values.timeQualityMonitor.image }}
 {{- end }}
-{{ include "ilm-lib.images.pullSecrets" (dict "images" $images "global" .Values.global) }}
+{{ include "chart-lib.images.pullSecrets" (dict "images" $images "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the ephemeral volume configuration
 */}}
 {{- define "ilm.ephemeralVolume" -}}
-{{ include "ilm-lib.volumes.ephemeral" (dict "volumes" .Values.volumes "global" .Values.global.volumes) }}
+{{ include "chart-lib.volumes.ephemeral" (dict "volumes" .Values.volumes "global" .Values.global.volumes) }}
 {{- end -}}
 
 {{/*
 Render init containers, if any
 */}}
 {{- define "ilm.customization.initContainers" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.initContainers .Values.initContainers) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.initContainers .Values.initContainers) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render sidecar containers, if any
 */}}
 {{- define "ilm.customization.sidecarContainers" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.sidecarContainers .Values.sidecarContainers) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.sidecarContainers .Values.sidecarContainers) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render additional volumes, if any
 */}}
 {{- define "ilm.customization.volumes" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumes .Values.additionalVolumes) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumes .Values.additionalVolumes) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render additional volume mounts, if any
 */}}
 {{- define "ilm.customization.volumeMounts" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumeMounts .Values.additionalVolumeMounts) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumeMounts .Values.additionalVolumeMounts) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized ports, if any
 */}}
 {{- define "ilm.customization.ports" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalPorts .Values.additionalPorts) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalPorts .Values.additionalPorts) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized environment variables, if any
 */}}
 {{- define "ilm.customization.env" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalEnv.variables .Values.additionalEnv.variables) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalEnv.variables .Values.additionalEnv.variables) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized environment variables from configmaps and secrets, if any
 */}}
 {{- define "ilm.customization.envFrom" -}}
-{{- include "ilm-lib.customizations.render.configMapEnv" ( dict "parts" (list .Values.global.additionalEnv.configMaps .Values.additionalEnv.configMaps) "context" $ ) }}
-{{- include "ilm-lib.customizations.render.secretEnv" ( dict "parts" (list .Values.global.additionalEnv.secrets .Values.additionalEnv.secrets) "context" $ ) }}
+{{- include "chart-lib.customizations.render.configMapEnv" ( dict "parts" (list .Values.global.additionalEnv.configMaps .Values.additionalEnv.configMaps) "context" $ ) }}
+{{- include "chart-lib.customizations.render.secretEnv" ( dict "parts" (list .Values.global.additionalEnv.secrets .Values.additionalEnv.secrets) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized command and arguments, if any
 */}}
 {{- define "ilm.image.command" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.image.command "context" $) }}
 {{- end -}}
 
 {{- define "ilm.image.args" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.image.args "context" $) }}
 {{- end -}}
 
 {{- define "ilm.curl.image.command" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.curl.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.curl.image.command "context" $) }}
 {{- end -}}
 
 {{- define "ilm.curl.image.args" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.curl.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.curl.image.args "context" $) }}
 {{- end -}}
 
 {{- define "ilm.kubectl.image.command" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.kubectl.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.kubectl.image.command "context" $) }}
 {{- end -}}
 
 {{- define "ilm.kubectl.image.args" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.kubectl.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.kubectl.image.args "context" $) }}
 {{- end -}}
 
 {{- define "ilm.opa.image.command" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.opa.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.opa.image.command "context" $) }}
 {{- end -}}
 
 {{- define "ilm.opa.image.args" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.opa.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.opa.image.args "context" $) }}
 {{- end -}}
 
 {{/*
 Return the image name of the time-quality-monitor
 */}}
 {{- define "ilm.timeQualityMonitor.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.timeQualityMonitor.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.timeQualityMonitor.image "global" .Values.global) }}
 {{- end -}}
 
 {{- define "ilm.timeQualityMonitor.image.command" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.timeQualityMonitor.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.timeQualityMonitor.image.command "context" $) }}
 {{- end -}}
 
 {{- define "ilm.timeQualityMonitor.image.args" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.timeQualityMonitor.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.timeQualityMonitor.image.args "context" $) }}
 {{- end -}}
 
 {{/*
@@ -552,15 +552,15 @@ start only with Entra ID settings of its own.
 {{- toYaml $kept -}}
 {{- end -}}
 {{- if $variables }}
-{{ include "ilm-lib.customizations.render.yaml" (dict "parts" (list $variables) "context" $ctx) }}
+{{ include "chart-lib.customizations.render.yaml" (dict "parts" (list $variables) "context" $ctx) }}
 {{- end -}}
 {{- end -}}
 
 {{/* The time-quality monitor sidecar's envFrom, from its own additionalEnv only. */}}
 {{- define "ilm.timeQualityMonitor.envFrom" -}}
 {{- $own := .Values.timeQualityMonitor.additionalEnv | default dict -}}
-{{- include "ilm-lib.customizations.render.configMapEnv" (dict "parts" (list $own.configMaps) "context" $) }}
-{{- include "ilm-lib.customizations.render.secretEnv" (dict "parts" (list $own.secrets) "context" $) }}
+{{- include "chart-lib.customizations.render.configMapEnv" (dict "parts" (list $own.configMaps) "context" $) }}
+{{- include "chart-lib.customizations.render.secretEnv" (dict "parts" (list $own.secrets) "context" $) }}
 {{- end -}}
 
 {{/* Whether the MCP server is installed (global.mcp.enabled). Returns "true" or "". */}}

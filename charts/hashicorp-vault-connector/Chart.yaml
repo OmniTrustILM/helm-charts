@@ -7,10 +7,9 @@ description: A Helm chart for HashiCorp Vault Connector for ILM platform.
 home: https://github.com/OmniTrustILM/ilm
 icon: https://raw.githubusercontent.com/OmniTrustILM/ilm/main/icon/ot-icon-color.svg
 dependencies:
-  - name: ilm-lib
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../ilm-lib
-    version: 1.4.2-2
+  - name: chart-lib
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
+    version: 2.0.0
 keywords:
   - ilm
   - trust
@@ -30,4 +29,4 @@ sources:
   - https://github.com/OmniTrustILM/ilm
   - https://omnitrust.com
   - https://docs.otilm.com
-version: 1.2.1-1
+version: 1.2.1-2-develop

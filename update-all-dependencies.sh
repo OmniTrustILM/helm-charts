@@ -1,10 +1,8 @@
 #!/bin/sh
+set -e
 
-# ilm-lib is always the first as it is used by other charts
-echo "Updating ilm-lib dependencies..."
-helm dependency update charts/ilm-lib --skip-refresh
-
-# next, we should update dependencies for all sub-charts
+# first, update dependencies for all sub-charts; this also pulls the library chart chart-lib, which is released from
+# OmniTrustILM/helm-common, from the registry
 
 echo "Updating dependencies for api-gateway-kong..."
 helm dependency update charts/api-gateway-kong --skip-refresh

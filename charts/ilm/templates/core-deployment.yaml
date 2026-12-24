@@ -71,7 +71,7 @@ spec:
         # when the list of the trusted certificates is changed, restart deployment
         checksum/trusted-certificates-local: {{ include (print $.Template.BasePath "/trusted-certificates-secret.yaml") . | sha256sum }}
         {{- if .Values.global.trusted.certificates }}
-        checksum/trusted-certificates-global: {{ include ("ilm-lib.trusted.certificates.secret.global") . | sha256sum }}
+        checksum/trusted-certificates-global: {{ include ("chart-lib.trusted.certificates.secret.global") . | sha256sum }}
         {{- end }}
         # when the messaging secrets are changed, restart deployment
         {{- if not (pluck "existingSecret" .Values.global.messaging .Values.messaging | compact | first) }}
@@ -222,7 +222,7 @@ spec:
               value: {{ .Values.global.noProxy }}
             {{- end }}
             - name: JDBC_URL
-              value: {{ printf "%s%s" (include "ilm-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8")) (include "ilm-lib.util.format.jdbcSocketTimeout" (list . "connection")) | quote }}
+              value: {{ printf "%s%s" (include "chart-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8")) (include "chart-lib.util.format.jdbcSocketTimeout" (list . "connection")) | quote }}
             - name: JDBC_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -233,9 +233,9 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.database.existingSecret | default "core-secret" | quote }}
                   key: jdbcPassword
-            {{- if include "ilm-lib.util.format.jdbcSocketTimeout" (list . "connection") }}
+            {{- if include "chart-lib.util.format.jdbcSocketTimeout" (list . "connection") }}
             - name: SPRING_FLYWAY_URL
-              value: {{ printf "%s%s" (include "ilm-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8")) (include "ilm-lib.util.format.jdbcSocketTimeout" (list . "migration")) | quote }}
+              value: {{ printf "%s%s" (include "chart-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8")) (include "chart-lib.util.format.jdbcSocketTimeout" (list . "migration")) | quote }}
             - name: SPRING_FLYWAY_USER
               valueFrom:
                 secretKeyRef:

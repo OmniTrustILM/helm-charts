@@ -231,7 +231,7 @@ jobs:
 
       - name: Run chart-testing (install)
         if: env.changed == 'true'
-        run: ct install --remote upstream --namespace chart-testing --target-branch "$BASE_BRANCH" --excluded-charts ilm-lib
+        run: ct install --remote upstream --namespace chart-testing --target-branch "$BASE_BRANCH"
 
       # ct only tests charts whose own files changed, so a subchart-only change
       # skips the umbrella — yet the umbrella is what gets deployed. Lint and

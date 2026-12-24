@@ -1,9 +1,9 @@
 dependencies:
-- name: ilm-lib
-  repository: file://../ilm-lib
-  version: 1.4.2-2
+- name: chart-lib
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 2.0.0
 - name: messaging-rabbitmq
   repository: file://../messaging-rabbitmq
-  version: 4.4.2
-digest: sha256:9bd9804c87d7cf84eca13621a61317c3e8b9fb7fd8cc7c1faec7b7718e411322
-generated: "2026-12-22T13:13:20.613311+01:00"
+  version: 4.4.2-1-develop
+digest: sha256:d8ddc88d5075e66c2a4bc3a096f8e0fd55b4f7703b3ecd36f66539a99b51fd74
+generated: "2026-12-24T12:59:09.82651+01:00"

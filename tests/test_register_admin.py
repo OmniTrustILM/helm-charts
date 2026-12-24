@@ -8,7 +8,7 @@ import unittest
 
 import yaml
 
-from helm_render import HELM, ROOT, object_by_name, render, synthetic_values
+from helm_render import HELM, ROOT, chart_path, object_by_name, render, synthetic_values
 
 HOOK = 'czertainly-develop-register-admin-job'
 HOOK_ACCOUNT = 'ilm-register-admin-sa'
@@ -25,7 +25,7 @@ def render_with_secrets(setup, secrets, *, upgrade):
     """
     with tempfile.TemporaryDirectory(prefix='ilm-lookup-') as tmp:
         chart = Path(tmp) / 'ilm'
-        shutil.copytree(ROOT / 'charts' / 'ilm-lib' / 'templates', chart / 'templates')
+        shutil.copytree(chart_path('chart-lib') / 'templates', chart / 'templates')
         shutil.copy(ROOT / 'charts' / 'ilm' / 'templates' / '_helpers.tpl', chart / 'templates')
         (chart / 'Chart.yaml').write_text('apiVersion: v2\nname: ilm\nversion: 0.0.0\n')
         for name in RENDERED:

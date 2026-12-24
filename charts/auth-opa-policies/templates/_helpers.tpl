@@ -65,87 +65,87 @@ Create the name of the service account to use
 Return the image name
 */}}
 {{- define "auth-opa-policies.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.image "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the image name of the curl
 */}}
 {{- define "auth-opa-policies.curl.image" -}}
-{{ include "ilm-lib.images.image" (dict "image" .Values.curl.image "global" .Values.global) }}
+{{ include "chart-lib.images.image" (dict "image" .Values.curl.image "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the image pull secret names
 */}}
 {{- define "auth-opa-policies.imagePullSecrets" -}}
-{{ include "ilm-lib.images.pullSecrets" (dict "images" (list .Values.image) "global" .Values.global) }}
+{{ include "chart-lib.images.pullSecrets" (dict "images" (list .Values.image) "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Retun the ephemeral volume configuration
 */}}
 {{- define "auth-opa-policies.ephemeralVolume" -}}
-{{ include "ilm-lib.volumes.ephemeral" (dict "volumes" .Values.volumes "global" .Values.global.volumes) }}
+{{ include "chart-lib.volumes.ephemeral" (dict "volumes" .Values.volumes "global" .Values.global.volumes) }}
 {{- end -}}
 
 {{/*
 Render init containers, if any
 */}}
 {{- define "auth-opa-policies.customization.initContainers" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.initContainers .Values.initContainers) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.initContainers .Values.initContainers) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render sidecar containers, if any
 */}}
 {{- define "auth-opa-policies.customization.sidecarContainers" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.sidecarContainers .Values.sidecarContainers) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.sidecarContainers .Values.sidecarContainers) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render additional volumes, if any
 */}}
 {{- define "auth-opa-policies.customization.volumes" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumes .Values.additionalVolumes) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumes .Values.additionalVolumes) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render additional volume mounts, if any
 */}}
 {{- define "auth-opa-policies.customization.volumeMounts" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumeMounts .Values.additionalVolumeMounts) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalVolumeMounts .Values.additionalVolumeMounts) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized ports, if any
 */}}
 {{- define "auth-opa-policies.customization.ports" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalPorts .Values.additionalPorts) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalPorts .Values.additionalPorts) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized environment variables, if any
 */}}
 {{- define "auth-opa-policies.customization.env" -}}
-{{- include "ilm-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalEnv.variables .Values.additionalEnv.variables) "context" $ ) }}
+{{- include "chart-lib.customizations.render.yaml" ( dict "parts" (list .Values.global.additionalEnv.variables .Values.additionalEnv.variables) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized environment variables from configmaps and secrets, if any
 */}}
 {{- define "auth-opa-policies.customization.envFrom" -}}
-{{- include "ilm-lib.customizations.render.configMapEnv" ( dict "parts" (list .Values.global.additionalEnv.configMaps .Values.additionalEnv.configMaps) "context" $ ) }}
-{{- include "ilm-lib.customizations.render.secretEnv" ( dict "parts" (list .Values.global.additionalEnv.secrets .Values.additionalEnv.secrets) "context" $ ) }}
+{{- include "chart-lib.customizations.render.configMapEnv" ( dict "parts" (list .Values.global.additionalEnv.configMaps .Values.additionalEnv.configMaps) "context" $ ) }}
+{{- include "chart-lib.customizations.render.secretEnv" ( dict "parts" (list .Values.global.additionalEnv.secrets .Values.additionalEnv.secrets) "context" $ ) }}
 {{- end -}}
 
 {{/*
 Render customized command and arguments, if any
 */}}
 {{- define "auth-opa-policies.image.command" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.image.command "context" $) }}
 {{- end -}}
 
 {{- define "auth-opa-policies.image.args" -}}
-{{- include "ilm-lib.tplvalues.render" (dict "value" .Values.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.image.args "context" $) }}
 {{- end -}}

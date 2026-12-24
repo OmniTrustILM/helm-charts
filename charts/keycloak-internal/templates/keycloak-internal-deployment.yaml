@@ -29,7 +29,7 @@ spec:
         # when the list of the trusted certificates is changed, restart deployment
         checksum/trusted-certificates-local: {{ include (print $.Template.BasePath "/trusted-certificates-secret.yaml") . | sha256sum }}
         {{- if .Values.global.trusted.certificates }}
-        checksum/trusted-certificates-global: {{ include ("ilm-lib.trusted.certificates.secret.global") . | sha256sum }}
+        checksum/trusted-certificates-global: {{ include ("chart-lib.trusted.certificates.secret.global") . | sha256sum }}
         {{- end }}
       {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -111,7 +111,7 @@ spec:
               value: {{ .Values.keycloak.dbSchema | quote }}
             # KC_DB_* env variables are needed for Keycloak
             - name: KC_DB_URL
-              value: {{ include "ilm-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8") | quote }}
+              value: {{ include "chart-lib.util.format.jdbcUrl" (list . "?characterEncoding=UTF-8") | quote }}
             - name: KC_DB_USERNAME
               valueFrom:
                 secretKeyRef:

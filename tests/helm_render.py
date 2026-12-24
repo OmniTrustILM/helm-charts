@@ -83,20 +83,27 @@ def _tree(baseline):
     return destination
 
 
+@lru_cache(maxsize=None)
+def _pull_oci(reference, version):
+    """Pull a published chart once, without registry credentials."""
+    tmp = tempfile.TemporaryDirectory(prefix='ilm-oci-chart-')
+    atexit.register(tmp.cleanup)
+    result = subprocess.run([HELM, 'pull', reference, '--version', version, '--untar', '--untardir', tmp.name],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    return Path(tmp.name) / reference.rsplit('/', 1)[1]
+
+
 def _fetch_oci(dependency, target):
-    """Unpack a chart released from another repository, without registry credentials."""
+    """Unpack a chart released from another repository."""
     if MCP_SERVER_CHART and dependency['name'] == 'mcp-server':
         # A checkout of the chart, for behavior that is not yet in a published version. Helm takes a chart for the
         # dependency, with its alias and condition, only when its Chart.yaml version satisfies the pinned one.
         shutil.copytree(MCP_SERVER_CHART, target, dirs_exist_ok=True)
         return
-    with tempfile.TemporaryDirectory(prefix='ilm-oci-chart-') as tmp:
-        result = subprocess.run([HELM, 'pull', f"{dependency['repository']}/{dependency['name']}",
-                                 '--version', dependency['version'], '--untar', '--untardir', tmp],
-                                capture_output=True, text=True)
-        if result.returncode:
-            raise AssertionError(result.stderr)
-        shutil.copytree(Path(tmp) / dependency['name'], target, dirs_exist_ok=True)
+    source = _pull_oci(f"{dependency['repository']}/{dependency['name']}", dependency['version'])
+    shutil.copytree(source, target, dirs_exist_ok=True)
 
 
 @lru_cache(maxsize=None)
@@ -133,6 +140,11 @@ def _render_path(path, values):
     if result.returncode:
         raise AssertionError(result.stderr)
     return [obj for obj in yaml.safe_load_all(result.stdout) if obj]
+
+
+def chart_path(chart):
+    """The chart with its dependencies unpacked, as the renders use it."""
+    return _build(chart, False)
 
 
 def render(chart, values, *, baseline=False):

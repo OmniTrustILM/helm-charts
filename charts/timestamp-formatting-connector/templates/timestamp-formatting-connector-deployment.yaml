@@ -31,7 +31,7 @@ spec:
       annotations:
         checksum/trusted-certificates-local: {{ include (print $.Template.BasePath "/trusted-certificates-secret.yaml") . | sha256sum }}
         {{- if .Values.global.trusted.certificates }}
-        checksum/trusted-certificates-global: {{ include ("ilm-lib.trusted.certificates.secret.global") . | sha256sum }}
+        checksum/trusted-certificates-global: {{ include ("chart-lib.trusted.certificates.secret.global") . | sha256sum }}
         {{- end }}
       {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}

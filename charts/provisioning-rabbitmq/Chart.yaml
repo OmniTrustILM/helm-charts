@@ -7,16 +7,15 @@ description: A Helm chart for RabbitMQ provisioning service for ILM platform.
 home: https://github.com/OmniTrustILM/ilm
 icon: https://raw.githubusercontent.com/OmniTrustILM/ilm/main/icon/ot-icon-color.svg
 dependencies:
-  - name: ilm-lib
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../ilm-lib
-    version: 1.4.2-2
+  - name: chart-lib
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
+    version: 2.0.0
   - name: messaging-rabbitmq
     # repository: oci://hub.omnitrustregistry.com/ilm-helm
     repository: file://../messaging-rabbitmq
     tags:
       - messaging
-    version: 4.4.2
+    version: 4.4.2-1-develop
     condition: messaging.local
 keywords:
   - ilm
@@ -35,4 +34,4 @@ sources:
   - https://github.com/OmniTrustILM/ilm
   - https://omnitrust.com
   - https://docs.otilm.com
-version: 1.0.0-5
+version: 1.0.0-6-develop

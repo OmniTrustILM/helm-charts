@@ -21,7 +21,7 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - credential-provider
-    version: 1.5.0
+    version: 1.5.0-1-develop
     alias: commonCredentialProvider
   - condition: ejbcaNgConnector.enabled
     name: ejbca-ng-connector
@@ -55,7 +55,7 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - authority-provider
-    version: 2.0.0
+    version: 2.0.0-1-develop
     alias: otpkiConnector
   - condition: x509ComplianceProvider.enabled
     name: x509-compliance-provider
@@ -87,7 +87,7 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - discovery-provider
-    version: 1.8.0
+    version: 1.8.0-1-develop
     alias: networkDiscoveryProvider
   - condition: keystoreEntityProvider.enabled
     name: keystore-entity-provider
@@ -152,7 +152,7 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - mcp
-    version: 1.0.0
+    version: 1.0.0-1-develop
     alias: mcpServer
   # the following are mandatory dependencies
   - name: chart-lib

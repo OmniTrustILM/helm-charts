@@ -206,4 +206,3 @@ nodeSelector: {}
 tolerations: []
 
 affinity: {}
-# Temporary change to run the install tests

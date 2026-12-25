@@ -9,7 +9,7 @@ icon: https://raw.githubusercontent.com/OmniTrustILM/ilm/main/icon/ot-icon-color
 dependencies:
   - name: chart-lib
     repository: oci://hub.omnitrustregistry.com/ilm-helm
-    version: 2.0.0
+    version: 2.1.0
 keywords:
   - ilm
   - trust

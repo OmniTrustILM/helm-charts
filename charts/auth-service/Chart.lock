@@ -1,6 +1,6 @@
 dependencies:
 - name: chart-lib
   repository: oci://hub.omnitrustregistry.com/ilm-helm
-  version: 2.0.0
-digest: sha256:46cc022540876ce934cdf316f692cc16ccfdfd9fc003b1b5f23576f6fc91cb5d
-generated: "2026-12-24T12:59:04.415537+01:00"
+  version: 2.1.0
+digest: sha256:9c85e84007501fa4582a93db89417b465858744ec2134b574cfda1609f2ee767
+generated: "2026-12-25T11:18:13.862642+01:00"

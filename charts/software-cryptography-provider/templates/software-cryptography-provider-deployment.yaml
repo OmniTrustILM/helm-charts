@@ -1,4 +1,4 @@
-{{- $replicaCount := pluck "replicaCount" .Values.global .Values | compact | first }}
+{{- $replicaCount := include "chart-lib.util.replicaCount" (dict "parts" (list .Values.global.replicaCount .Values.replicaCount)) }}
 {{- $httpProxy := pluck "httpProxy" .Values.global .Values | compact | first }}
 {{- $httpsProxy := pluck "httpsProxy" .Values.global .Values | compact | first }}
 {{- $noProxy := pluck "noProxy" .Values.global .Values | compact | first }}
@@ -16,7 +16,7 @@ metadata:
     {{- include "software-cryptography-provider.labels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ $replicaCount | default 1 }}
+  replicas: {{ $replicaCount }}
   {{- end }}
   # Old and new pods must not serve the same database at once: a release can migrate the stored secrets into a
   # format the previous one cannot read. The old pods are taken down before any new one is created.

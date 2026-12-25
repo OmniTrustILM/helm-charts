@@ -4,6 +4,7 @@
 
 # Global parameters that will overwrite local parameters
 global:
+  # messagingService and mcpServer do not use it, they have their own replicaCount
   replicaCount: 1
   config:
     enabled: true

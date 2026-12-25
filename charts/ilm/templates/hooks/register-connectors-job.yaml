@@ -1,5 +1,5 @@
 {{- /* The job waits for Core, so there is none when Core is scaled to zero. */}}
-{{- if and .Values.registerConnectors (or .Values.autoscaling.enabled (ne (include "ilm.core.effectiveReplicaCount" .) "0")) }}
+{{- if and .Values.registerConnectors (or .Values.autoscaling.enabled (gt (int (include "ilm.core.effectiveReplicaCount" .)) 0)) }}
 {{- $jobName := "register-connectors-job" }}
 apiVersion: batch/v1
 kind: Job

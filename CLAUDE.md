@@ -88,7 +88,7 @@ charts/<name>/
 ## CI/CD
 
 - **PR checks** (`check_pr.yml`) — Runs the render tests and calls the shared `charts-test.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which checks the version format of the changed charts, lints them and installs them on a KinD cluster. PostgreSQL and a mail server come from `tests/compose.yaml`
-- Some charts use private images, and GitHub gives fork pull requests no registry credentials, so their install fails. Test a change from a fork on a branch of this repository
+- Some charts use private images, and GitHub gives fork pull requests no registry credentials, so their install fails. Review the whole change first, then test it on a branch of this repository, where it runs with those credentials
 - **Publishing** (`publish_charts.yml`) — On push to main or tag; calls the shared `charts-publish.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which packages, pushes to `oci://hub.omnitrustregistry.com/ilm-helm` and signs with Cosign
 - Charts are published in dependency order: the umbrella last
 - The `ilm` umbrella packages a frozen copy of every subchart, so a change to *any* chart also triggers the umbrella — even when `charts/ilm`'s own files are untouched. Both workflows handle this case through the `umbrella-chart` input: `check_pr.yml` lints and installs the umbrella as well, and `publish_charts.yml` repackages and republishes it when its version fits the push (see Versioning). This keeps the deployed umbrella artifact in sync with its subcharts (it would otherwise embed the pre-change copy)

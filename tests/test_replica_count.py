@@ -23,8 +23,11 @@ class ReplicaCountTest(unittest.TestCase):
 
     def test_global_zero_scales_down_without_registering_connectors(self):
         objects = self.render_ilm(0)
-        for name in ('core-deployment', 'auth-deployment', 'scheduler-service-deployment'):
-            self.assertEqual(0, self.replicas(objects, name))
+        replicas = {obj['metadata']['name']: obj['spec']['replicas'] for obj in objects if obj['kind'] == 'Deployment'}
+        for name in ('core-deployment', 'common-credential-provider-deployment', 'network-discovery-provider-deployment',
+                     'otpki-connector-deployment'):
+            self.assertIn(name, replicas)
+        self.assertEqual({name: 0 for name in replicas}, replicas)
         self.assertNotIn(REGISTER_CONNECTORS, self.jobs(objects))
 
     def test_empty_global_count_uses_the_count_of_each_chart(self):
@@ -35,8 +38,9 @@ class ReplicaCountTest(unittest.TestCase):
                     self.assertEqual(expected, self.replicas(objects, name))
                 self.assertEqual(expected > 0, REGISTER_CONNECTORS in self.jobs(objects))
 
-    def test_other_spelling_of_zero_does_not_register_connectors(self):
+    def test_leading_zeros_do_not_change_the_registration(self):
         self.assertNotIn(REGISTER_CONNECTORS, self.jobs(self.render_ilm('00')))
+        self.assertIn(REGISTER_CONNECTORS, self.jobs(self.render_ilm('08')))
 
     def test_connectors_are_registered_while_core_runs(self):
         self.assertIn(REGISTER_CONNECTORS, self.jobs(self.render_ilm(1)))

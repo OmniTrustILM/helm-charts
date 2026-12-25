@@ -82,16 +82,16 @@ charts/<name>/
 
 - **Development:** `X.Y.Z-PATCH-develop` (e.g., `1.6.3-1-develop`) — required for PRs to main from non-release branches
 - **Release:** `X.Y.Z-PATCH` (e.g., `1.6.3-1`) — required for PRs from `release*` branches and tag pushes
-- `check_pr.yml` and `test_charts.yml` enforce the version format on pull requests. `publish_charts.yml` skips a chart with the other kind of version: a branch push publishes only `-develop` versions, a tag push only release versions
+- `check_pr.yml` enforces the version format on pull requests, for the umbrella too when only another chart changed. `publish_charts.yml` skips a chart with the other kind of version: a branch push publishes only `-develop` versions, a tag push only release versions
 - `--check-version-increment=false` is used with chart-testing (custom versioning scheme)
 
 ## CI/CD
 
-- **PR checks** (`check_pr.yml`) — Detects changed charts, validates version format, runs linting
-- **Testing** (`test_charts.yml`) — Dispatched after PR check; runs lint + install tests on KinD cluster with PostgreSQL 19 and mailserver services
-- **Publishing** (`publish_charts.yml`) — On push to main or tag; calls the shared `charts-publish.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which packages, pushes to `oci://hub.omnitrustregistry.com/ilm-helm` and signs with Cosign. Its `umbrella-chart` input names `charts/ilm`
+- **PR checks** (`check_pr.yml`) — Runs the render tests and calls the shared `charts-test.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which checks the version format of the changed charts, lints them and installs them on a KinD cluster. PostgreSQL and a mail server come from `tests/compose.yaml`
+- Some charts use private images, and GitHub gives fork pull requests no registry credentials, so their install fails. Test a change from a fork on a branch of this repository
+- **Publishing** (`publish_charts.yml`) — On push to main or tag; calls the shared `charts-publish.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which packages, pushes to `oci://hub.omnitrustregistry.com/ilm-helm` and signs with Cosign
 - Charts are published in dependency order: the umbrella last
-- The `ilm` umbrella packages a frozen copy of every subchart, so a change to *any* chart also triggers the umbrella — even when `charts/ilm`'s own files are untouched. All three workflows handle this case: they lint the umbrella as well, `test_charts.yml` also install-tests it on KinD, and `publish_charts.yml` repackages and republishes it when its version fits the push (see Versioning). This keeps the deployed umbrella artifact in sync with its subcharts (it would otherwise embed the pre-change copy)
+- The `ilm` umbrella packages a frozen copy of every subchart, so a change to *any* chart also triggers the umbrella — even when `charts/ilm`'s own files are untouched. Both workflows handle this case through the `umbrella-chart` input: `check_pr.yml` lints and installs the umbrella as well, and `publish_charts.yml` repackages and republishes it when its version fits the push (see Versioning). This keeps the deployed umbrella artifact in sync with its subcharts (it would otherwise embed the pre-change copy)
 
 ## Release Preparation
 
@@ -99,7 +99,7 @@ Charts are released in this order, each only when it changed: `chart-lib` in `he
 
 Cutting a platform release (e.g. `2.19.0`) means moving every chart off its development version. The steps below reflect how the workflows behave, not just convention.
 
-1. **Branch from `main` as `release/X.Y.Z`.** `check_pr.yml` keys its version gate off the head branch name: a branch starting with `release` must have *no* `-develop` in any changed chart, every other branch must have `-develop` in *all* of them. A differently named branch fails the PR immediately.
+1. **Branch from `main` as `release/X.Y.Z`.** `check_pr.yml` keys its version gate off the head branch name: a branch starting with `release` must have *no* `-develop` in any changed chart or the umbrella, every other branch must have `-develop` in *all* of them. A differently named branch fails the PR immediately.
 2. **Look up each component's latest release** with `gh api repos/OmniTrustILM/<repo>/releases/latest`. The chart repo names do not always match the component repo names: `auth-service` → `auth`, `scheduler-service` → `scheduler`, `keycloak-internal` → `keycloak-optimized`, `fe-administrator` → `fe-administrator`, and the umbrella's own image → `core`.
 3. **Apply the two chart-version rules.** When a chart's `appVersion` advances, its `version` becomes the plain new appVersion and the `-PATCH` counter is dropped (`1.6.3-2` → `1.7.0`). When only chart content changed, keep the counter and strip the suffix (`1.0.2-4-develop` → `1.0.2-4`). A chart being released for the first time drops the counter too (`1.0.0-1-develop` → `1.0.0`).
 4. **Keep `appVersion`, `values.yaml` `image.tag`, and the `image.tag` row in `README.md` in sync.** They drift easily — `scheduler-service` shipped 2.18.0 with `appVersion: 1.1.1` and `tag: 1.1.0`. The umbrella's core tag lives in `charts/ilm/values.yaml` and is documented in `charts/ilm/docs/configurable-parameters.md`.
@@ -115,7 +115,7 @@ Cutting a platform release (e.g. `2.19.0`) means moving every chart off its deve
 - Dummy certificates in `dummy-certificates/` are included by default for dev/testing
 - `chart-lib`, `common-credential-provider`, `mcp-server`, `network-discovery-provider` and `otpki-connector` are released from their own repositories, so the charts take them from `oci://hub.omnitrustregistry.com/ilm-helm`. Never add a chart folder with one of these names here: the publish workflow would push a second, competing version and move its `0.0.0` tag
 - When adding a new chart, add it to `update-all-dependencies.sh` and if it's a subchart of the umbrella, add a dependency entry in `charts/ilm/Chart.yaml`
-- When bumping a subchart's `version`, also bump its matching dependency `version:` in `charts/ilm/Chart.yaml` (the umbrella pins each subchart to an exact version) and run `helm dependency update charts/ilm`. The pull request checks run `helm dependency update charts/ilm` on any chart change, so a mismatch fails the workflow with a cryptic `can't get a valid version for dependency` error. A version bump also puts `charts/ilm` directly in the changed set.
+- When bumping a subchart's `version`, also bump its matching dependency `version:` in `charts/ilm/Chart.yaml` (the umbrella pins each subchart to an exact version) and run `helm dependency update charts/ilm`. The pull request checks resolve the umbrella's dependencies on any chart change, so a mismatch fails the workflow with a cryptic `can't get a valid version for dependency` error. A version bump also puts `charts/ilm` directly in the changed set.
 - `messaging-rabbitmq` is a dependency of `scheduler-service` and `provisioning-rabbitmq` as well as of the umbrella, so bumping it means updating three dependency entries and regenerating three `Chart.lock` files
 - The Java package rename from `com.czertainly` to `com.otilm` is only partially rolled out, so the logging env var in each deployment template has to name the namespace actually used by that chart's pinned `appVersion` — otherwise `logging.level` silently has no effect. Setting both spellings is also valid and is the safe option while a component is mid-migration. Verify with `gh api repos/OmniTrustILM/<repo>/contents/src/main/java/com/otilm?ref=<appVersion>` before bumping an `appVersion`, and update the template in the same commit. Current state of the templates:
 

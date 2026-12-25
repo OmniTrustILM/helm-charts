@@ -16,7 +16,6 @@ BUNDLE_CONTRACTS = {
                                     'SMTP_USERNAME': 'smtpUsername', 'SMTP_PASSWORD': 'smtpPassword'},
     'webhook-notification-provider': {'JDBC_USERNAME': 'dbUsername', 'JDBC_PASSWORD': 'dbPassword'},
     'common-credential-provider': {'JDBC_USERNAME': 'username', 'JDBC_PASSWORD': 'password'},
-    'ejbca-ng-connector': {'JDBC_USERNAME': 'username', 'JDBC_PASSWORD': 'password'},
     'keystore-entity-provider': {'JDBC_USERNAME': 'username', 'JDBC_PASSWORD': 'password'},
     'network-discovery-provider': {'JDBC_USERNAME': 'username', 'JDBC_PASSWORD': 'password'},
     'software-cryptography-provider': {'JDBC_USERNAME': 'username', 'JDBC_PASSWORD': 'password'},

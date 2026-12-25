@@ -5,9 +5,6 @@ dependencies:
 - name: common-credential-provider
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.5.0-1-develop
-- name: ejbca-ng-connector
-  repository: file://../ejbca-ng-connector
-  version: 1.13.1-1-develop
 - name: external-authority-provider
   repository: file://../external-authority-provider
   version: 1.0.0-2-develop
@@ -80,5 +77,5 @@ dependencies:
 - name: pg-bouncer
   repository: file://../pg-bouncer
   version: 1.26.2-p0-1-develop
-digest: sha256:538cecdcd7b50f7d3dabb17402096602ebefa27841cf3f3dab92058f4b4a54e1
-generated: "2026-12-25T11:18:24.294579+01:00"
+digest: sha256:99d1a0964734078de8148c55d525fa9050a1826c242f560488020ab51849d04b
+generated: "2026-12-25T17:26:34.983619+01:00"

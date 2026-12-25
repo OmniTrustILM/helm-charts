@@ -49,6 +49,32 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 
 The library chart `ilm-lib` is replaced by `chart-lib`, and its helpers are renamed from `ilm-lib.*` to `chart-lib.*`. If templates in your values call these helpers, for example in `additionalEnv` or `initContainers`, rename the calls. The arguments and the output are unchanged.
 
+### EJBCA NG connector removed
+
+This applies with `ejbcaNgConnector.enabled: true`. The chart no longer contains the EJBCA NG connector 1.x. `helm upgrade` stops with an error and changes nothing until you set `ejbcaNgConnector.enabled: false`. The upgrade then deletes the running 1.x connector. Its database tables and everything you configured with it in ILM stay, but its authorities, RA profiles and discoveries do not work without the connector.
+
+Version 2.x has its own chart and operator manifest, and cannot replace 1.x in place. Choose one of the two ways:
+
+**Move to 2.x.** Version 2.x needs ILM 2.21.0 or later, so upgrade the platform to 2.21.0 first if it is older. Then, before the upgrade to 2.22.0:
+
+1. Install 2.x next to the 1.x connector, with Helm or the operator, and register it. See [Deployment](https://docs.otilm.com/docs/certificate-key/connectors/available-connectors/ejbca-ng-connector/deployment) of the connector.
+2. Create your authorities, RA profiles and discoveries again with the new connector.
+3. When nothing uses the 1.x connector any more, delete `EJBCA-NG-Connector` under **Connectors**, set `ejbcaNgConnector.enabled: false` and upgrade the platform.
+
+**Keep 1.x for now.** Run it from its own chart, in the namespace of the platform. Its address stays the same, so nothing changes in ILM.
+
+1. Create `ejbca-1x.yaml` from the values of the platform: copy the whole `global` block, and put everything from the `ejbcaNgConnector` block, except `enabled`, at the top level. If they call `ilm-lib.*` helpers, keep those names in this file, because this chart still uses the old library.
+2. Set `ejbcaNgConnector.enabled: false` and upgrade the platform. The connector is unavailable until the next step. If a GitOps tool such as Argo CD does the upgrade, make sure that it also deletes the old connector's resources.
+3. Install the connector:
+
+   ```bash
+   helm install ejbca-ng-connector-1x \
+     oci://hub.omnitrustregistry.com/ilm-helm/ejbca-ng-connector \
+     --namespace <namespace> --version 1.13.1 -f ejbca-1x.yaml
+   ```
+
+You can move to 2.x later in the same way.
+
 ## To 2.21.0
 
 :::warning[Before upgrading]
@@ -156,7 +182,7 @@ With `otpkiConnector.enabled: true`, the chart now deploys OTPKI connector 2.0.0
 
 ### EJBCA NG connector
 
-No action is required. The chart keeps the 1.x connector, now 1.13.1. Version 2.0 has its own chart and does not upgrade 1.x in place; see its [Upgrade notes](https://github.com/OmniTrustILM/ejbca-ng-connector/blob/main/docs/site/deployment.md#upgrade-notes).
+No action is required. The chart keeps the 1.x connector, now 1.13.1; the chart for 2.22.0 [no longer contains it](#ejbca-ng-connector-removed). Version 2.0 has its own chart and does not upgrade 1.x in place; see its [Upgrade notes](https://github.com/OmniTrustILM/ejbca-ng-connector/blob/main/docs/site/deployment.md#upgrade-notes).
 
 ### Azure Service Bus
 

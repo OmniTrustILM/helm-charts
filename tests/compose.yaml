@@ -1,0 +1,23 @@
+# Services for the chart install tests. The ci/ values of the charts reach them at 172.17.0.1.
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: ilmuser
+      POSTGRES_PASSWORD: your-strong-password
+      POSTGRES_DB: ilmdb
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "ilmuser", "-d", "ilmdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mail:
+    image: mailserver/docker-mailserver:17.0.0
+    ports:
+      - "25:25"
+    environment:
+      SMTP_ONLY: "1"
+      OVERRIDE_HOSTNAME: ilm.helm

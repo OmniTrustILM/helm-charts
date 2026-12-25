@@ -3,7 +3,10 @@ kind: Pod
 metadata:
   name: "{{ include "pyadcs-connector.fullname" . }}-test-connection"
   labels:
-    {{- include "pyadcs-connector.labels" . | nindent 4 }}
+    {{- /* without the selector labels, so that the pod does not become an endpoint of the Service it tests */}}
+    helm.sh/chart: {{ include "pyadcs-connector.chart" . }}
+    app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
   annotations:
     "helm.sh/hook": test
 spec:

@@ -1,4 +1,4 @@
-{{- $replicaCount := pluck "replicaCount" .Values.global .Values | compact | first }}
+{{- $replicaCount := include "chart-lib.util.replicaCount" (dict "parts" (list .Values.global.replicaCount .Values.replicaCount)) }}
 {{- $additionalInitContainers := (include "webhook-notification-provider.customization.initContainers" $) }}
 {{- $additionalSidecarContainers := (include "webhook-notification-provider.customization.sidecarContainers" $) }}
 {{- $additionalVolumes := (include "webhook-notification-provider.customization.volumes" $) }}
@@ -13,7 +13,7 @@ metadata:
     {{- include "webhook-notification-provider.labels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ $replicaCount | default 1 }}
+  replicas: {{ $replicaCount }}
   {{- end }}
   selector:
     matchLabels:

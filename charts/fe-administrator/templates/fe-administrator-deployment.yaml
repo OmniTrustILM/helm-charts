@@ -1,4 +1,4 @@
-{{- $replicaCount := pluck "replicaCount" .Values.global .Values | compact | first }}
+{{- $replicaCount := include "chart-lib.util.replicaCount" (dict "parts" (list .Values.global.replicaCount .Values.replicaCount)) }}
 {{- $additionalInitContainers := (include "fe-administrator.customization.initContainers" $) }}
 {{- $additionalSidecarContainers := (include "fe-administrator.customization.sidecarContainers" $) }}
 {{- $additionalVolumes := (include "fe-administrator.customization.volumes" $) }}
@@ -13,7 +13,7 @@ metadata:
     {{- include "fe-administrator.labels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ $replicaCount | default 1 }}
+  replicas: {{ $replicaCount }}
   {{- end }}
   selector:
     matchLabels:

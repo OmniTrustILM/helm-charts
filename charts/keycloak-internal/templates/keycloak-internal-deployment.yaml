@@ -1,4 +1,4 @@
-{{- $replicaCount := pluck "replicaCount" .Values.global .Values | compact | first }}
+{{- $replicaCount := include "chart-lib.util.replicaCount" (dict "parts" (list .Values.global.replicaCount .Values.replicaCount)) }}
 {{- $additionalInitContainers := (include "keycloak-internal.customization.initContainers" $) }}
 {{- $additionalSidecarContainers := (include "keycloak-internal.customization.sidecarContainers" $) }}
 {{- $additionalVolumes := (include "keycloak-internal.customization.volumes" $) }}
@@ -13,7 +13,7 @@ metadata:
     {{- include "keycloak-internal.labels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ $replicaCount | default 1 }}
+  replicas: {{ $replicaCount }}
   {{- end }}
   selector:
     matchLabels:

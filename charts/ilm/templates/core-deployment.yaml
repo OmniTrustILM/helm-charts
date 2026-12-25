@@ -54,7 +54,7 @@ spec:
   podManagementPolicy: Parallel
   {{- end }}
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ $replicaCount | default 1 }}
+  replicas: {{ $replicaCount }}
   {{- end }}
   selector:
     matchLabels:

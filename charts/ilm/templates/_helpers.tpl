@@ -86,10 +86,10 @@ Consumed by core-deployment.yaml and NOTES.txt so the default lives in a single 
 
 {{/*
 Resolve the effective replica count (global overrides local). Single source of truth consumed
-by core-deployment.yaml and ilm.core.multiReplica so the pluck order lives in one place.
+by core-deployment.yaml and ilm.core.multiReplica so the order lives in one place.
 */}}
 {{- define "ilm.core.effectiveReplicaCount" -}}
-{{- pluck "replicaCount" .Values.global .Values | compact | first -}}
+{{- include "chart-lib.util.replicaCount" (dict "parts" (list .Values.global.replicaCount .Values.replicaCount)) -}}
 {{- end -}}
 
 {{/*

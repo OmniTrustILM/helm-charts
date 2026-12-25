@@ -32,7 +32,6 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 
 **Connectors**
 - [Common Credential Provider](https://github.com/OmniTrustILM/common-credential-provider/tree/main/deploy/charts/common-credential-provider)
-- [EJBCA NG Connector](charts/ejbca-ng-connector)
 - [PyADCS Connector](charts/pyadcs-connector)
 - [HashiCorp Vault Connector](charts/hashicorp-vault-connector)
 - [X.509 Compliance Provider](charts/x509-compliance-provider)

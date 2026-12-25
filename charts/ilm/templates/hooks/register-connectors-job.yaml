@@ -72,12 +72,6 @@ spec:
             -d '{"name": "Common-Credential-Connector-v2", "version": "v2", "url": "http://common-credential-provider-service:{{ .Values.commonCredentialProvider.service.port }}","authType": "none", "customAttributes": []}' \
             http://core-service:{{ .Values.service.port }}/api/v2/connector/register &&
             {{- end }}
-            {{- if .Values.ejbcaNgConnector.enabled }}
-            ready http://ejbca-ng-connector-service:{{ .Values.ejbcaNgConnector.service.port }}/v1 &&
-            post \
-            -d '{"name": "EJBCA-NG-Connector","url": "http://ejbca-ng-connector-service:{{ .Values.ejbcaNgConnector.service.port }}","authType": "none"}' \
-            http://core-service:{{ .Values.service.port }}/api/v1/connector/register &&
-            {{- end }}
             {{- if .Values.externalAuthorityProvider.enabled }}
             ready http://external-authority-provider-service:{{ .Values.externalAuthorityProvider.service.port }}/v1 &&
             post \

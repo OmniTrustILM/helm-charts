@@ -113,7 +113,7 @@ Cutting a platform release (e.g. `2.19.0`) means moving every chart off its deve
 - Dependencies on charts of this repository use `repository: file://../<chart-name>` for local development (commented-out OCI references show production registry)
 - Test values for various deployment scenarios are in `for-testing/` and `charts/ilm/ci/`
 - Dummy certificates in `dummy-certificates/` are included by default for dev/testing
-- `chart-lib`, `common-credential-provider`, `mcp-server`, `network-discovery-provider` and `otpki-connector` are released from their own repositories, so the charts take them from `oci://hub.omnitrustregistry.com/ilm-helm`. Never add a chart folder with one of these names here: the publish workflow would push a second, competing version and move its `0.0.0` tag
+- `chart-lib`, `common-credential-provider`, `mcp-server`, `network-discovery-provider` and `otpki-connector` are released from their own repositories, so the charts take them from `oci://hub.omnitrustregistry.com/ilm-helm`. Never add a chart folder with one of these names here: the publish workflow would push a second, competing version and move its `0.0.0` tag. The same holds for `ejbca-ng-connector`, which the umbrella does not contain
 - When adding a new chart, add it to `update-all-dependencies.sh` and if it's a subchart of the umbrella, add a dependency entry in `charts/ilm/Chart.yaml`
 - When bumping a subchart's `version`, also bump its matching dependency `version:` in `charts/ilm/Chart.yaml` (the umbrella pins each subchart to an exact version) and run `helm dependency update charts/ilm`. The pull request checks resolve the umbrella's dependencies on any chart change, so a mismatch fails the workflow with a cryptic `can't get a valid version for dependency` error. A version bump also puts `charts/ilm` directly in the changed set.
 - `messaging-rabbitmq` is a dependency of `scheduler-service` and `provisioning-rabbitmq` as well as of the umbrella, so bumping it means updating three dependency entries and regenerating three `Chart.lock` files
@@ -121,6 +121,6 @@ Cutting a platform release (e.g. `2.19.0`) means moving every chart off its deve
 
   | Env var set | Charts |
   |---|---|
-  | `LOGGING_LEVEL_COM_OTILM` | `ilm` (core), `scheduler-service`, `timestamp-formatting-connector`, `ejbca-ng-connector`, `email-notification-provider`, `provisioning-rabbitmq`, `software-cryptography-provider`, `webhook-notification-provider` |
+  | `LOGGING_LEVEL_COM_OTILM` | `ilm` (core), `scheduler-service`, `timestamp-formatting-connector`, `email-notification-provider`, `provisioning-rabbitmq`, `software-cryptography-provider`, `webhook-notification-provider` |
   | Both spellings | `external-authority-provider` — kept during its transition; the `CZERTAINLY` entry is now inert but harmless |
   | `LOGGING_LEVEL_COM_CZERTAINLY` | `cryptosense-discovery-provider`, `keystore-entity-provider` |

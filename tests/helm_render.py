@@ -22,7 +22,6 @@ HELM = os.environ.get('HELM_BIN', 'helm')
 MCP_SERVER_CHART = os.environ.get('MCP_SERVER_CHART')
 COMPONENTS = {
     'common-credential-provider': 'commonCredentialProvider',
-    'ejbca-ng-connector': 'ejbcaNgConnector',
     'email-notification-provider': 'emailNotificationProvider',
     'webhook-notification-provider': 'webhookNotificationProvider',
     'keystore-entity-provider': 'keystoreEntityProvider',

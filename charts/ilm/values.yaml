@@ -728,10 +728,6 @@ commonCredentialProvider:
   nameOverride: common-credential-provider
   enabled: true
 
-ejbcaNgConnector:
-  nameOverride: ejbca-ng-connector
-  enabled: false
-
 externalAuthorityProvider:
   nameOverride: external-authority-provider
   enabled: false

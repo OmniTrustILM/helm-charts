@@ -23,15 +23,6 @@ dependencies:
       - credential-provider
     version: 1.5.0-1-develop
     alias: commonCredentialProvider
-  - condition: ejbcaNgConnector.enabled
-    name: ejbca-ng-connector
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../ejbca-ng-connector
-    tags:
-      - authority-provider
-      - discovery-provider
-    version: 1.13.1-1-develop
-    alias: ejbcaNgConnector
   - condition: externalAuthorityProvider.enabled
     name: external-authority-provider
     # repository: oci://hub.omnitrustregistry.com/ilm-helm

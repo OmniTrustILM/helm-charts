@@ -24,6 +24,9 @@
 {{- if and (eq (include "ilm.messaging.brokerType" .) "servicebus") .Values.provisioningRabbitMq.enabled }}
 {{- fail "provisioningRabbitMq.enabled requires a RabbitMQ broker; disable it when global.messaging.external.brokerType is servicebus" }}
 {{- end }}
+{{- if (.Values.ejbcaNgConnector).enabled }}
+{{- fail "ejbcaNgConnector.enabled is true, but this chart no longer contains the EJBCA NG connector. Upgrading would remove the running connector. Follow https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#ejbca-ng-connector-removed, then set ejbcaNgConnector.enabled to false" }}
+{{- end }}
 {{- include "ilm.core.validateAutoscaling" . }}
 {{- $workloadType := include "ilm.workloadType" . }}
 {{- if not (or (eq $workloadType "Deployment") (eq $workloadType "StatefulSet")) }}

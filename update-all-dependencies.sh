@@ -19,9 +19,6 @@ helm dependency update charts/cryptosense-discovery-provider --skip-refresh
 echo "Updating dependencies for cryptosense-discovery-provider..."
 helm dependency update charts/ct-logs-discovery-provider --skip-refresh
 
-echo "Updating dependencies for ejbca-ng-connector..."
-helm dependency update charts/ejbca-ng-connector --skip-refresh
-
 echo "Updating dependencies for email-notification-provider..."
 helm dependency update charts/email-notification-provider --skip-refresh
 

@@ -107,7 +107,7 @@ image:
   registry: hub.omnitrustregistry.com
   repository: ilm
   name: ejbca-ng-connector
-  tag: 1.13.1
+  tag: 2.0.0
   # the digest to be used instead of the tag
   digest: ""
   pullPolicy: IfNotPresent

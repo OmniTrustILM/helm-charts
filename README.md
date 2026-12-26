@@ -32,12 +32,12 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 
 **Connectors**
 - [Common Credential Provider](https://github.com/OmniTrustILM/common-credential-provider/tree/main/deploy/charts/common-credential-provider)
-- [PyADCS Connector](charts/pyadcs-connector)
-- [HashiCorp Vault Connector](charts/hashicorp-vault-connector)
+- [PyADCS Connector](https://github.com/OmniTrustILM/pyadcs-connector/tree/main/deploy/charts/pyadcs-connector)
+- [HashiCorp Vault Connector](https://github.com/OmniTrustILM/hashicorp-vault-connector/tree/main/deploy/charts/hashicorp-vault-connector)
 - [X.509 Compliance Provider](https://github.com/OmniTrustILM/x509-compliance-provider/tree/main/deploy/charts/x509-compliance-provider)
 - [Network Discovery Provider](https://github.com/OmniTrustILM/ip-discovery-provider/tree/main/deploy/charts/network-discovery-provider)
 - [Cryptosense Discovery Provider](https://github.com/OmniTrustILM/cryptosense-discovery-provider/tree/main/deploy/charts/cryptosense-discovery-provider)
-- [CT Logs Discovery Provider](charts/ct-logs-discovery-provider)
+- [CT Logs Discovery Provider](https://github.com/OmniTrustILM/ct-logs-discovery-provider/tree/main/deploy/charts/ct-logs-discovery-provider)
 - [Keystore Entity Provider](https://github.com/OmniTrustILM/keystore-entity-provider/tree/main/deploy/charts/keystore-entity-provider)
 - [Software Cryptography Provider](https://github.com/OmniTrustILM/software-cryptography-provider/tree/main/deploy/charts/software-cryptography-provider)
 - [Email Notification Provider](https://github.com/OmniTrustILM/email-notification-provider/tree/main/deploy/charts/email-notification-provider)

@@ -416,6 +416,7 @@ See dependent charts for the description of available parameters.
 | `softwareCryptographyProvider.existingSecret` | `""` | `username`, `password` |
 | `ctLogsDiscoveryProvider.existingSecret` | `""` | `database_host`, `database_port`, `database_name`, `database_user`, `database_password` |
 | `hashicorpVaultConnector.existingSecret` | `""` | `database_host`, `database_port`, `database_name`, `database_user`, `database_password` |
+| `externalAuthorityProvider.existingSecret` | `""` | `username`, `password` |
 | `pyAdcsConnector.existingSecret` | `""` | `database_host`, `database_port`, `database_name`, `database_user`, `database_password` |
 | `otpkiConnector.existingSecret` | `""` | `login_password_key`; works with an empty inline HMAC key |
 | `global.messaging.existingSecret` | `""` | Shared messaging bundle, ahead of chart-local `messaging.existingSecret` |

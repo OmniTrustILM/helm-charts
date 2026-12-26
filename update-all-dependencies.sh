@@ -13,26 +13,14 @@ helm dependency update charts/auth-opa-policies --skip-refresh
 echo "Updating dependencies for auth-service..."
 helm dependency update charts/auth-service --skip-refresh
 
-echo "Updating dependencies for ct-logs-discovery-provider..."
-helm dependency update charts/ct-logs-discovery-provider --skip-refresh
-
-echo "Updating dependencies for external-authority-provider..."
-helm dependency update charts/external-authority-provider --skip-refresh
-
 echo "Updating dependencies for fe-administrator..."
 helm dependency update charts/fe-administrator --skip-refresh
-
-echo "Updating dependencies for hashicorp-vault-connector..."
-helm dependency update charts/hashicorp-vault-connector --skip-refresh
 
 echo "Updating dependencies for keycloak-internal..."
 helm dependency update charts/keycloak-internal --skip-refresh
 
 echo "Updating dependencies for messaging-rabbitmq..."
 helm dependency update charts/messaging-rabbitmq --skip-refresh
-
-echo "Updating dependencies for pyadcs-connector..."
-helm dependency update charts/pyadcs-connector --skip-refresh
 
 echo "Updating dependencies for pg-bouncer..."
 helm dependency update charts/pg-bouncer --skip-refresh

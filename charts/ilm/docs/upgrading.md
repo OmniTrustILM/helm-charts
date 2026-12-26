@@ -49,6 +49,32 @@ Kong's MCP route removes the client certificate header named in `auth.header.cer
 
 The library chart `ilm-lib` is replaced by `chart-lib`, and its helpers are renamed from `ilm-lib.*` to `chart-lib.*`. If templates in your values call these helpers, for example in `additionalEnv` or `initContainers`, rename the calls. The arguments and the output are unchanged.
 
+### New connector versions
+
+This applies to the Cryptosense, email notification, keystore, software cryptography, timestamp formatting, webhook notification and X.509 compliance connectors, if you enable them. Check these values before the upgrade, and pass your values with `-f`, not with `--reuse-values`:
+
+- **Image tags:** remove `image.tag` and `image.digest` of these connectors if you did not set them on purpose. Otherwise the old version keeps running.
+- **Autoscaling:** the `autoscaling` values of these connectors have no effect any more. They never created an autoscaler. The chart now always sets the number of replicas. If you have an autoscaler of your own, remove it and set the number of replicas that you need before you upgrade. Otherwise the upgrade scales the connector down to `global.replicaCount`, which is 1 by default and applies to every component. To set the number for one connector, set `global.replicaCount` to `""` and use the `replicaCount` of the connector.
+- **Mounted files:** the home directory in the images of the Cryptosense, keystore and X.509 compliance connectors changed from `/opt/czertainly` to `/opt/<connector>`, for example `/opt/keystore-entity-provider`. If you mount files there, change the path. If you mount a properties file for the Cryptosense or keystore connector, mount it as `/etc/<connector>/<connector>.properties`, for example `/etc/cryptosense-discovery-provider/cryptosense-discovery-provider.properties`. The connector ignores a file at the old path.
+
+Some connectors need more:
+
+- **Cryptosense:** wait until running discoveries have finished. If you use a self-hosted Analyzer, set the URL of its API in `cryptosenseDiscoveryProvider.analyzer.allowedUrls`. Otherwise the connector refuses every discovery with it. Your value replaces the default, so if you also use `https://analyzer.cryptosense.com/api/v2`, list both URLs, separated by a comma. See [Upgrade to 1.5.0](https://github.com/OmniTrustILM/cryptosense-discovery-provider/blob/main/docs/site/operations.md#upgrade-to-150) of the connector.
+- **Keystore:** if you mount a `known_hosts` file, mount it at `/opt/keystore-entity-provider/.ssh/known_hosts`. At the old path the connector does not find it, and accepts any host key. Do not add, renew or remove certificates in keystores until the upgrade is complete.
+- **Timestamp formatting:** `logging.level`, `nodeSelector`, `tolerations` and `affinity` of `timestampFormattingConnector` had no effect before and now apply. The default log level is `INFO`. Before, the connector logged the content of every request.
+- **X.509 compliance:** certificates with internationalized domain names can get another result. See [Upgrade to 1.4.0](https://github.com/OmniTrustILM/x509-compliance-provider/blob/main/docs/site/operations.md#upgrade-to-140) of the connector.
+
+### Helm 4 upgrade from a version before 2.20.0
+
+If you upgrade with Helm 4 from a version before 2.20.0 directly to 2.22.0, and the software cryptography provider or the network discovery provider is enabled, `helm upgrade` can stop with the message `spec.strategy.rollingUpdate: Forbidden`. The steps of the versions in between, such as [To 2.21.0](#to-2210), still apply. Change the strategy of the deployments that you have, and repeat the upgrade:
+
+```bash
+kubectl -n <namespace> patch deployment software-cryptography-provider-deployment --type=json \
+  -p '[{"op":"replace","path":"/spec/strategy","value":{"type":"Recreate"}}]'
+kubectl -n <namespace> patch deployment network-discovery-provider-deployment --type=json \
+  -p '[{"op":"replace","path":"/spec/strategy","value":{"type":"Recreate"}}]'
+```
+
 ### EJBCA NG connector removed
 
 This applies with `ejbcaNgConnector.enabled: true`. The chart no longer contains the EJBCA NG connector 1.x. `helm upgrade` stops with an error and changes nothing until you set `ejbcaNgConnector.enabled: false`. The upgrade then deletes the running 1.x connector. Its database tables and everything you configured with it in ILM stay, but its authorities, RA profiles and discoveries do not work without the connector.

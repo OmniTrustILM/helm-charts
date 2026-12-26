@@ -13,11 +13,3 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  mail:
-    image: mailserver/docker-mailserver:17.0.0
-    ports:
-      - "25:25"
-    environment:
-      SMTP_ONLY: "1"
-      OVERRIDE_HOSTNAME: ilm.helm

@@ -13,14 +13,8 @@ helm dependency update charts/auth-opa-policies --skip-refresh
 echo "Updating dependencies for auth-service..."
 helm dependency update charts/auth-service --skip-refresh
 
-echo "Updating dependencies for cryptosense-discovery-provider..."
-helm dependency update charts/cryptosense-discovery-provider --skip-refresh
-
-echo "Updating dependencies for cryptosense-discovery-provider..."
+echo "Updating dependencies for ct-logs-discovery-provider..."
 helm dependency update charts/ct-logs-discovery-provider --skip-refresh
-
-echo "Updating dependencies for email-notification-provider..."
-helm dependency update charts/email-notification-provider --skip-refresh
 
 echo "Updating dependencies for external-authority-provider..."
 helm dependency update charts/external-authority-provider --skip-refresh
@@ -34,9 +28,6 @@ helm dependency update charts/hashicorp-vault-connector --skip-refresh
 echo "Updating dependencies for keycloak-internal..."
 helm dependency update charts/keycloak-internal --skip-refresh
 
-echo "Updating dependencies for keystore-entity-provider..."
-helm dependency update charts/keystore-entity-provider --skip-refresh
-
 echo "Updating dependencies for messaging-rabbitmq..."
 helm dependency update charts/messaging-rabbitmq --skip-refresh
 
@@ -49,25 +40,13 @@ helm dependency update charts/pg-bouncer --skip-refresh
 echo "Updating dependencies for scheduler-service..."
 helm dependency update charts/scheduler-service --skip-refresh
 
-echo "Updating dependencies for software-cryptography-provider..."
-helm dependency update charts/software-cryptography-provider --skip-refresh
-
 echo "Updating dependencies for utils-service..."
 helm dependency update charts/utils-service --skip-refresh
-
-echo "Updating dependencies for webhook-notification-provider..."
-helm dependency update charts/webhook-notification-provider --skip-refresh
-
-echo "Updating dependencies for x509-compliance-provider..."
-helm dependency update charts/x509-compliance-provider --skip-refresh
-
-echo "Updating dependencies for timestamp-formatting-connector..."
-helm dependency update charts/timestamp-formatting-connector --skip-refresh
 
 echo "Updating dependencies for provisioning-rabbitmq..."
 helm dependency update charts/provisioning-rabbitmq --skip-refresh
 
-# finally, update ilm umbrella chart; this also pulls common-credential-provider, mcp-server,
-# network-discovery-provider and otpki-connector, which are released from their own repositories, from the registry
+# finally, update ilm umbrella chart; this also pulls the charts that are released from their own repositories
+# (charts/ilm/Chart.yaml names them) from the registry
 echo "Updating dependencies for ilm..."
 helm dependency update charts/ilm --skip-refresh

@@ -100,4 +100,4 @@ Internal services can use Persistence Volume Claims to store the data. The PVC i
 
 The following sub-charts requires persistence:
 
-- [Messaging RabbitMQ](https://github.com/OmniTrustILM/helm-charts/tree/main/charts/messaging-rabbitmq)
+- [Messaging RabbitMQ](https://github.com/OmniTrustILM/messaging-rabbitmq/tree/main/deploy/charts/messaging-rabbitmq)

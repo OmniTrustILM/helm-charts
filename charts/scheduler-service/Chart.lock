@@ -3,7 +3,7 @@ dependencies:
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 2.1.0
 - name: messaging-rabbitmq
-  repository: file://../messaging-rabbitmq
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 4.4.2-1-develop
-digest: sha256:91b474d577fb1449be33fa5c780aa5f4334cb4f505b9b909fbe0082c0e8e0627
-generated: "2026-12-25T11:18:23.071397+01:00"
+digest: sha256:a522dcecd82b87980b8449c8b52a2172d84cd5cabc47b6e662f0abec71a2acde
+generated: "2026-12-28T20:12:25.836452+01:00"

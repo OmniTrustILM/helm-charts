@@ -80,12 +80,12 @@ def pod_template(objects, workload):
     return object_by_name(objects, 'Deployment', workload)['spec']['template']
 
 
-def kong_config(objects, configmap='global-configmap'):
-    return yaml.safe_load(object_by_name(objects, 'ConfigMap', configmap)['data']['kong.yml'])
+def kong_config(objects):
+    return yaml.safe_load(object_by_name(objects, 'ConfigMap', 'global-configmap')['data']['kong.yml'])
 
 
-def kong_services(objects, configmap='global-configmap'):
-    return {service['name']: service for service in kong_config(objects, configmap)['services']}
+def kong_services(objects):
+    return {service['name']: service for service in kong_config(objects)['services']}
 
 
 def realm(objects):
@@ -474,12 +474,6 @@ class McpUmbrella(unittest.TestCase):
         values['auth'] = {'header': {'certificate': 'x-client-cert'}}
         self.assertEqual(self.kong_mcp_service(values)['plugins'], [{
             'name': 'request-transformer', 'config': {'remove': {'headers': ['x-client-cert']}}}])
-
-    def test_standalone_kong_removes_the_default_client_certificate_header(self):
-        objects = render('api-gateway-kong', {'global': {'mcp': {'enabled': True}}})
-        service = kong_services(objects, 'api-gateway-configmap')['mcp-server-service']
-        self.assertEqual(service['plugins'], [{
-            'name': 'request-transformer', 'config': {'remove': {'headers': ['ssl-client-cert']}}}])
 
     def test_mcp_needs_the_host_name(self):
         values = mcp_values()

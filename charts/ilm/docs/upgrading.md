@@ -144,7 +144,7 @@ The bundled RabbitMQ has to run 4.4.2, because an older broker does not start wi
 The bundled RabbitMQ now uses [quorum queues](https://www.rabbitmq.com/docs/quorum-queues), which survive the loss of a node in a cluster of three or more. Convert an existing broker before `helm upgrade`, which fails otherwise. The conversion pauses the platform for a few minutes:
 
 1. Stop any client of your own that publishes to the `ilm` exchange. Keep the remote proxies running.
-2. Run [`update_messaging_from_2.20.0_to_2.21.0.py`](https://github.com/OmniTrustILM/helm-charts/tree/main/charts/messaging-rabbitmq/scripts/update_messaging_from_2.20.0_to_2.21.0.py) with `kubectl` access to the release namespace. It needs Python 3.8 or later:
+2. Run [`update_messaging_from_2.20.0_to_2.21.0.py`](https://github.com/OmniTrustILM/messaging-rabbitmq/tree/main/deploy/charts/messaging-rabbitmq/scripts/update_messaging_from_2.20.0_to_2.21.0.py) with `kubectl` access to the release namespace. It needs Python 3.8 or later:
 
    ```bash
    python3 update_messaging_from_2.20.0_to_2.21.0.py --namespace <namespace>
@@ -154,7 +154,7 @@ The bundled RabbitMQ now uses [quorum queues](https://www.rabbitmq.com/docs/quor
 
 If the script stops with an error, fix the cause and run it again in the same directory. It saves the broker's definitions there, with password hashes, so store that file like a credential.
 
-You need more steps if you use another virtual host than `/`, supply the messaging Secret yourself (`global.messaging.existingSecret`), or ran several broker nodes. See [Converting to quorum queues](https://github.com/OmniTrustILM/helm-charts/blob/main/charts/messaging-rabbitmq/README.md#converting-to-quorum-queues) in the RabbitMQ chart.
+You need more steps if you use another virtual host than `/`, supply the messaging Secret yourself (`global.messaging.existingSecret`), or ran several broker nodes. See [Converting to quorum queues](https://github.com/OmniTrustILM/messaging-rabbitmq/blob/main/deploy/charts/messaging-rabbitmq/README.md#converting-to-quorum-queues) in the RabbitMQ chart.
 
 Check these values:
 

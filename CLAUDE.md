@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-ILM Helm Charts repository for the ILM (OmniTrust ILM) certificate/trust lifecycle management platform. Contains the umbrella chart `ilm`, which bundles 25+ Helm charts; all but `utils-service` are released from their own repositories. Repository: [OmniTrustILM/helm-charts](https://github.com/OmniTrustILM/helm-charts).
+ILM Helm Charts repository for the ILM (OmniTrust ILM) certificate/trust lifecycle management platform. Contains the umbrella chart `ilm`, which bundles 25+ Helm charts that are released from their own repositories. Repository: [OmniTrustILM/helm-charts](https://github.com/OmniTrustILM/helm-charts).
 
 ## Key Commands
 
@@ -19,7 +19,7 @@ helm lint charts/<chart-name>
 
 ### Dependency Management
 ```bash
-# Update all chart dependencies (order matters: umbrella last)
+# Update all chart dependencies
 ./update-all-dependencies.sh
 
 # Update a single chart's dependencies
@@ -40,10 +40,7 @@ helm template charts/<chart-name>
 ### Chart Hierarchy
 - **`chart-lib`** — Library chart providing shared helpers (image rendering, JDBC/connection string formatting, volume/secret utilities). All charts depend on it. It is released from [helm-common](https://github.com/OmniTrustILM/helm-common), so the charts take it from `oci://hub.omnitrustregistry.com/ilm-helm`.
 - **`ilm`** — Umbrella chart that bundles all components. Optional subcharts are toggled via `condition` fields in `Chart.yaml` (e.g., `commonCredentialProvider.enabled`).
-- **Individual charts** — Each service/connector/provider has its own chart, which can be installed standalone. Only `utils-service` is in `charts/` here; the others are in the repositories of their components.
-
-### Dependency Order
-`utils-service` → `ilm` umbrella (last). The other subcharts come from the registry. This order is enforced in `update-all-dependencies.sh` and the publish workflow.
+- **Individual charts** — Each service/connector/provider has its own chart, which can be installed standalone. They are in the repositories of their components; only `ilm` is in `charts/` here.
 
 ### Library Helpers (chart-lib)
 All charts use helpers from `charts/chart-lib/templates/` in `helm-common`, whose README lists them all:

@@ -123,8 +123,6 @@ global:
           value: 1800000
   proxy:
     enabled: false
-  utils:
-    enabled: false
   admin:
     username: ""
     password: ""
@@ -786,10 +784,6 @@ webhookNotificationProvider:
 keycloakInternal:
   nameOverride: keycloak-internal
   # the enabled flag is defined as global.keycloak.enabled
-
-utilsService:
-  nameOverride: utils-service
-  # the enabled flag is defined as global.utils.enabled
 
 mcpServer:
   nameOverride: mcp-server

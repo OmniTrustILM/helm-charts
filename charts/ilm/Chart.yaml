@@ -129,14 +129,6 @@ dependencies:
       - timestamp-connector
     version: 1.3.0-develop
     alias: timestampFormattingConnector
-  - condition: global.utils.enabled
-    name: utils-service
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../utils-service
-    tags:
-      - utils-service
-    version: 1.0.2-4-develop
-    alias: utilsService
   - condition: global.mcp.enabled
     name: mcp-server
     # released from OmniTrustILM/mcp-server, so it comes from the registry and not from this repository

@@ -44,9 +44,6 @@ dependencies:
 - name: timestamp-formatting-connector
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.3.0-develop
-- name: utils-service
-  repository: file://../utils-service
-  version: 1.0.2-4-develop
 - name: mcp-server
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.0.0-1-develop
@@ -77,5 +74,5 @@ dependencies:
 - name: pg-bouncer
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.26.2-p0-1-develop
-digest: sha256:5fee3cb1b3712779014db0f948fe516ea0b42843ec0871bee8a6d420ec09c548
-generated: "2026-12-28T20:12:31.91116+01:00"
+digest: sha256:0c8484053fc3e4b64bce1eb063686f37c9538de8a7d477957fafbe46162d8fba
+generated: "2026-12-29T10:57:00.785286+01:00"

@@ -19,9 +19,6 @@ helm dependency update charts/keycloak-internal --skip-refresh
 echo "Updating dependencies for scheduler-service..."
 helm dependency update charts/scheduler-service --skip-refresh
 
-echo "Updating dependencies for utils-service..."
-helm dependency update charts/utils-service --skip-refresh
-
 echo "Updating dependencies for provisioning-rabbitmq..."
 helm dependency update charts/provisioning-rabbitmq --skip-refresh
 

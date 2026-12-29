@@ -50,8 +50,6 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 > For internal Keycloak to process request properly, it is important to have hostname of the ILM platform included in the DNS resolver.
 > For local testing, you can upgrade the ILM chart with the `--set apiGateway.hostAliases.resolveInternalKeycloak=true`. This will resolve the internal Keycloak inside the cluster with proper IP address.
 
-- [Utils Service](charts/utils-service) (service that provides various utility functions for the platform)
-
 ## Private containers
 
 Some charts may use container images that are part of the private repositories.

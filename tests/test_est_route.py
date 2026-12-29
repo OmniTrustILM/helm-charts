@@ -32,7 +32,6 @@ def kong_config(objects):
 
 def everything_on_values():
     values = test_mcp.mcp_values()
-    values['global']['utils'] = {'enabled': True}
     values['global']['messaging']['remoteAccess'] = True
     values['apiGateway'] = {'cors': {'enabled': True}, 'logging': {'request': True}}
     values['auth'] = {'header': {'certificate': 'x-client-cert'}}
@@ -93,8 +92,7 @@ class ESTRouteTest(unittest.TestCase):
         config = kong_config(render('ilm', everything_on_values()))
         self.assert_est_route(config)
         services = {service['name'] for service in config['services']}
-        self.assertTrue({'keycloak-internal-service', 'messaging-service', 'utils-service-service',
-                         'mcp-server-service'} <= services)
+        self.assertTrue({'keycloak-internal-service', 'messaging-service', 'mcp-server-service'} <= services)
         self.assertEqual([plugin['name'] for plugin in config['plugins']], ['cors', 'file-log'])
         mcp = next(service for service in config['services'] if service['name'] == 'mcp-server-service')
         self.assertEqual(mcp['plugins'][0]['config']['remove']['headers'], ['x-client-cert'])

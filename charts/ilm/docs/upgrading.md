@@ -104,6 +104,23 @@ Version 2.x has its own chart and operator manifest, and cannot replace 1.x in p
 
 You can move to 2.x later in the same way.
 
+### Utils Service is removed
+
+ILM no longer needs Utils Service. The previews of uploaded files and the ASN.1 view are now part of Core.
+
+In the user form and in **Finalize issue**, you see the preview of an uploaded certificate only with the permission to create certificates or to import keys. Without it, the upload still works, but there is no preview.
+
+- The upgrade removes the Deployment and the Service of Utils Service, also when `global.utils.enabled` is `true`.
+- The values `global.utils` and `utilsService` have no effect. You can remove them from your values.
+- The `/utils` route of the gateway is gone.
+- The platform setting `utilsServiceUrl` is removed, and its stored value is deleted.
+
+If you have clients that call `/utils` directly, they must stop before the upgrade. These functions have no successor: random certificate, certificate identification, extended parse and OID lookup.
+
+For parsing and the ASN.1 structure, use Core instead. Use `POST /api/v1/inspections` for an uploaded file, and `GET /api/v1/certificates/{uuid}/asn1` for a certificate stored in ILM. Core returns the ASN.1 structure as JSON, not as text.
+
+ILM up to 2.21 still uses Utils Service 1.0.2. Its image and chart stay available.
+
 ## To 2.21.0
 
 :::warning[Before upgrading]

@@ -32,10 +32,7 @@
     },
     {
       "description": "The tags end with a build number",
-      "matchPackageNames": [
-        "hub.omnitrustregistry.com/ilm/keycloak-optimized",
-        "hub.omnitrustregistry.com/ilm/kubectl"
-      ],
+      "matchPackageNames": ["hub.omnitrustregistry.com/ilm/kubectl"],
       "versioning": "regex:^v?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-p?(?<build>\\d+))?$"
     },
     {

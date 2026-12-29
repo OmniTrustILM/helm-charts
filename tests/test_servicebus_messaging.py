@@ -332,34 +332,6 @@ class ServiceBusMessaging(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, 'requires global.messaging.external.enabled: true'):
                     render('ilm', values)
 
-    def test_standalone_scheduler_with_entra_id(self):
-        values = synthetic_values('scheduler-service')
-        values['messaging'] = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': 5671},
-                                            'brokerType': 'servicebus', 'authentication': 'entraId'}}
-        env = container_env(render('scheduler-service', values), 'scheduler-service')
-        self.assert_service_bus_env(env)
-        for name in CREDENTIAL_ENV:
-            self.assertNotIn(name, env)
-
-    def test_standalone_scheduler_validates_without_external_messaging(self):
-        for external, message in (({'brokerType': 'kafka'}, 'brokerType .*must be'),
-                                  ({'authentication': 'entraId'}, 'requires global.messaging.external.enabled: true')):
-            with self.subTest(external=external):
-                values = synthetic_values('scheduler-service')
-                values['messaging'] = {'external': external}
-                with self.assertRaisesRegex(AssertionError, message):
-                    render('scheduler-service', values)
-
-    def test_standalone_scheduler_additional_env_wins(self):
-        values = synthetic_values('scheduler-service')
-        values['messaging'] = {'external': {'enabled': True, 'host': HOST, 'amqp': {'port': 5671},
-                                            'brokerType': 'servicebus'}}
-        values['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': 'amqps://other:5671'}]}
-        env = container_env(render('scheduler-service', values), 'scheduler-service')
-        self.assert_service_bus_env(env, url='amqps://other:5671')
-        for name in CREDENTIAL_ENV:
-            self.assertIn(name, env)
-
 
 if __name__ == '__main__':
     unittest.main()

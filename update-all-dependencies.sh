@@ -1,28 +1,7 @@
 #!/bin/sh
 set -e
 
-# first, update dependencies for all sub-charts; this also pulls the library chart chart-lib, which is released from
-# OmniTrustILM/helm-common, and messaging-rabbitmq, which is released from OmniTrustILM/messaging-rabbitmq, from the registry
-
-echo "Updating dependencies for auth-opa-policies..."
-helm dependency update charts/auth-opa-policies --skip-refresh
-
-echo "Updating dependencies for auth-service..."
-helm dependency update charts/auth-service --skip-refresh
-
-echo "Updating dependencies for fe-administrator..."
-helm dependency update charts/fe-administrator --skip-refresh
-
-echo "Updating dependencies for keycloak-internal..."
-helm dependency update charts/keycloak-internal --skip-refresh
-
-echo "Updating dependencies for scheduler-service..."
-helm dependency update charts/scheduler-service --skip-refresh
-
-echo "Updating dependencies for provisioning-rabbitmq..."
-helm dependency update charts/provisioning-rabbitmq --skip-refresh
-
-# finally, update ilm umbrella chart; this also pulls the charts that are released from their own repositories
+# this also pulls the library chart chart-lib and the charts that are released from their own repositories
 # (charts/ilm/Chart.yaml names them) from the registry
 echo "Updating dependencies for ilm..."
 helm dependency update charts/ilm --skip-refresh

@@ -385,13 +385,6 @@ class McpUmbrella(unittest.TestCase):
             'policies': [DELEGATING_CLIENT_POLICY, delegation_permission(
                 'ilm-mcp-selected-users-delegation', 'Groups', group['id'], 'delegate-members')]})
 
-    def test_standalone_realm_leaves_an_unset_secret_to_keycloak(self):
-        values = synthetic_values('keycloak-internal')
-        values['global']['mcp'] = {'enabled': True}
-        clients = by_name(realm(render('keycloak-internal', values))['clients'], 'clientId')
-        self.assertIn('ilm-mcp', clients.keys())
-        self.assertNotIn('secret', clients['ilm-mcp'].keys())
-
     def test_mcp_secret_change_rolls_the_pod(self):
         def checksum(make_values, secret):
             values = make_values()

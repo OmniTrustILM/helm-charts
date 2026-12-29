@@ -1,9 +1,0 @@
-dependencies:
-- name: chart-lib
-  repository: oci://hub.omnitrustregistry.com/ilm-helm
-  version: 2.1.0
-- name: messaging-rabbitmq
-  repository: oci://hub.omnitrustregistry.com/ilm-helm
-  version: 4.4.2-1-develop
-digest: sha256:a522dcecd82b87980b8449c8b52a2172d84cd5cabc47b6e662f0abec71a2acde
-generated: "2026-12-28T20:12:25.836452+01:00"

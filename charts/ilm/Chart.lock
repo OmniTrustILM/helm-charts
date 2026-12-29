@@ -1,6 +1,6 @@
 dependencies:
 - name: keycloak-internal
-  repository: file://../keycloak-internal
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 26.8.4-0-1-develop
 - name: common-credential-provider
   repository: oci://hub.omnitrustregistry.com/ilm-helm
@@ -54,25 +54,25 @@ dependencies:
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 3.9.5-1-develop
 - name: fe-administrator
-  repository: file://../fe-administrator
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 2.21.0-1-develop
 - name: auth-service
-  repository: file://../auth-service
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.8.0-2-develop
 - name: auth-opa-policies
-  repository: file://../auth-opa-policies
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.4.2-1-develop
 - name: messaging-rabbitmq
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 4.4.2-1-develop
 - name: scheduler-service
-  repository: file://../scheduler-service
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.3.0-1-develop
 - name: provisioning-rabbitmq
-  repository: file://../provisioning-rabbitmq
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.0.0-6-develop
 - name: pg-bouncer
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.26.2-p0-1-develop
-digest: sha256:0c8484053fc3e4b64bce1eb063686f37c9538de8a7d477957fafbe46162d8fba
-generated: "2026-12-29T10:57:00.785286+01:00"
+digest: sha256:7f755f2da35eb04ae33a882cfb2705f0da9709ad63a57074a709d59b88fef34a
+generated: "2026-12-29T11:57:12.159021+01:00"

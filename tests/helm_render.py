@@ -108,7 +108,7 @@ def _fetch_oci(dependency, target):
 @lru_cache(maxsize=None)
 def _build(chart, baseline):
     path = _tree(baseline) / 'charts' / chart
-    if not path.exists():
+    if not (path / 'Chart.yaml').exists():
         # Released from its own repository: the umbrella's dependency names the registry and the version.
         umbrella = yaml.safe_load((path.parent / 'ilm' / 'Chart.yaml').read_text())
         _fetch_oci(next(d for d in umbrella['dependencies'] if d['name'] == chart), path)

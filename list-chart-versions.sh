@@ -30,7 +30,8 @@ curl -fsS --fail-early --parallel --max-time 60 -H "Authorization: Bearer $token
 
 # X.Y.Z-N is a chart-only release made after X.Y.Z, so the last version of this order is the latest release.
 latest_release() {
-  jq -r '.tags[]? | select(test("^[0-9]+[.][0-9]+[.][0-9]+(-p?[0-9]+)*$") and . != "0.0.0")' "$tags/$1" | sort -V | tail -n 1
+  local name=$1
+  jq -r '.tags[]? | select(test("^[0-9]+[.][0-9]+[.][0-9]+(-p?[0-9]+)*$") and . != "0.0.0")' "$tags/$name" | sort -V | tail -n 1
 }
 
 row='%-32s %-46s %-22s %-16s %s\n'

@@ -54,7 +54,7 @@ dependencies:
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 2.1.0
 - name: api-gateway-kong
-  repository: file://../api-gateway-kong
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 3.9.5-1-develop
 - name: fe-administrator
   repository: file://../fe-administrator
@@ -66,7 +66,7 @@ dependencies:
   repository: file://../auth-opa-policies
   version: 1.4.2-1-develop
 - name: messaging-rabbitmq
-  repository: file://../messaging-rabbitmq
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 4.4.2-1-develop
 - name: scheduler-service
   repository: file://../scheduler-service
@@ -75,7 +75,7 @@ dependencies:
   repository: file://../provisioning-rabbitmq
   version: 1.0.0-6-develop
 - name: pg-bouncer
-  repository: file://../pg-bouncer
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.26.2-p0-1-develop
-digest: sha256:b3bf9d1ff4ee1a706568a0104cbc9daa61234904e68081b11f121be72f8a5fa6
-generated: "2026-12-26T16:52:59.155706+01:00"
+digest: sha256:5fee3cb1b3712779014db0f948fe516ea0b42843ec0871bee8a6d420ec09c548
+generated: "2026-12-28T20:12:31.91116+01:00"

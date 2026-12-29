@@ -141,19 +141,6 @@ class CredentialSecretReferences(unittest.TestCase):
         self.assert_ref(workload, 'AUTH_DB_CONNECTION_STRING', 'external-auth-database', 'connection-string')
         self.assertNotIn('checksum/secret', workload['spec']['template']['metadata']['annotations'])
 
-    def test_pgbouncer_external_userlist_projection(self):
-        values = synthetic_values('pg-bouncer')
-        values['database'] = {'existingSecret': 'external-pgbouncer-users'}
-        objects = render('pg-bouncer', values)
-        self.assert_no_secret(objects, 'pg-bouncer-secret')
-        workload = object_by_name(objects, 'Deployment', 'pg-bouncer-deployment')
-        sources = workload['spec']['template']['spec']['volumes'][0]['projected']['sources']
-        self.assertEqual(sources[1]['secret'], {'name': 'external-pgbouncer-users',
-                                              'items': [{'key': 'userlist.txt', 'path': 'userlist.txt'}]})
-        annotations = workload['spec']['template']['metadata']['annotations']
-        self.assertNotIn('checksum/secret', annotations)
-        self.assertIn('checksum/config', annotations)
-
     def test_database_references_work_standalone_and_in_umbrella(self):
         for enabled in (True, False):
             with self.subTest(pgbouncer=enabled):
@@ -407,23 +394,6 @@ class CredentialSecretReferences(unittest.TestCase):
                                              for o in objects))
                         obj = object_by_name(objects, 'StatefulSet' if chart == 'messaging-rabbitmq' else 'Deployment', workload)
                         self.assert_ref(obj, env, expected, key)
-
-    def test_rabbitmq_definition_and_cookie_refs(self):
-        values = synthetic_values('messaging-rabbitmq')
-        values['global']['messaging']['existingSecret'] = 'external-messaging'
-        legacy_values = copy.deepcopy(values)
-        legacy_values['global']['messaging'].pop('existingSecret')
-        old = object_by_name(render('messaging-rabbitmq', legacy_values), 'StatefulSet', 'messaging-statefulset')
-        workload = object_by_name(render('messaging-rabbitmq', values), 'StatefulSet', 'messaging-statefulset')
-        self.assert_ref(workload, 'RABBITMQ_ERLANG_COOKIE', 'external-messaging', 'messaging.cookie')
-        volumes = workload['spec']['template']['spec']['volumes']
-        definition = next(v['secret'] for v in volumes if v.get('secret'))
-        self.assertEqual(definition['secretName'], 'external-messaging')
-        self.assertEqual(definition['items'], [{'key': 'messaging.definitions.json', 'path': 'definitions.json'}])
-        self.assertNotIn('checksum/secret', workload['spec']['template']['metadata']['annotations'])
-        self.assertEqual(workload['spec']['volumeClaimTemplates'], old['spec']['volumeClaimTemplates'])
-        self.assertEqual(workload['spec']['template']['metadata']['annotations']['checksum/config'],
-                         old['spec']['template']['metadata']['annotations']['checksum/config'])
 
     def test_rabbitmq_helm_test_uses_secret_env(self):
         values = synthetic_values('ilm')

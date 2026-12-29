@@ -26,8 +26,8 @@ EST_SERVICE = {
 EST_ONLY_KEYS = {'methods', 'request_buffering'}
 
 
-def kong_config(objects, configmap='global-configmap'):
-    return yaml.safe_load(object_by_name(objects, 'ConfigMap', configmap)['data']['kong.yml'])
+def kong_config(objects):
+    return yaml.safe_load(object_by_name(objects, 'ConfigMap', 'global-configmap')['data']['kong.yml'])
 
 
 def everything_on_values():
@@ -89,9 +89,6 @@ class ESTRouteTest(unittest.TestCase):
     def test_umbrella_renders_the_route_by_default(self):
         self.assert_est_route(kong_config(render('ilm', synthetic_values('ilm'))))
 
-    def test_standalone_chart_renders_the_route_by_default(self):
-        self.assert_est_route(kong_config(render('api-gateway-kong', {}), 'api-gateway-configmap'))
-
     def test_route_is_unchanged_with_every_option_on(self):
         config = kong_config(render('ilm', everything_on_values()))
         self.assert_est_route(config)
@@ -136,12 +133,6 @@ class ESTRouteTest(unittest.TestCase):
         env = {item['name']: item.get('value') for container in core['spec']['template']['spec']['containers']
                for item in container.get('env', [])}
         self.assertEqual(env['HEADER_NAME'], 'x-global-cert')
-
-    def test_standalone_request_log_omits_the_default_header(self):
-        values = {'logging': {'request': True}}
-        config = kong_config(render('api-gateway-kong', values), 'api-gateway-configmap')
-        self.assertEqual(config['plugins'][0]['config']['custom_fields_by_lua'],
-                         header_redaction('ssl-client-cert'))
 
     def test_custom_configuration_is_rendered_verbatim(self):
         custom = "_format_version: '2.1'\nservices: []\n"

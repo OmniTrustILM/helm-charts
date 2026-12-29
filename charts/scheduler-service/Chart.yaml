@@ -11,8 +11,8 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     version: 2.1.0
   - name: messaging-rabbitmq
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../messaging-rabbitmq
+    # released from OmniTrustILM/messaging-rabbitmq, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - messaging
     version: 4.4.2-1-develop

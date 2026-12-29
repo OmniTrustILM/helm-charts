@@ -151,8 +151,8 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     version: 2.1.0
   - name: api-gateway-kong
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../api-gateway-kong
+    # released from OmniTrustILM/api-gateway-kong, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - api-gateway
     version: 3.9.5-1-develop
@@ -181,8 +181,8 @@ dependencies:
     alias: authOpaPolicies
   - condition: messagingService.enabled
     name: messaging-rabbitmq
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../messaging-rabbitmq
+    # released from OmniTrustILM/messaging-rabbitmq, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - messaging
     version: 4.4.2-1-develop
@@ -204,8 +204,8 @@ dependencies:
     alias: provisioningRabbitMq
   - condition: global.database.pgBouncer.enabled
     name: pg-bouncer
-    # repository: oci://hub.omnitrustregistry.com/ilm-helm
-    repository: file://../pg-bouncer
+    # released from OmniTrustILM/pg-bouncer, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
     tags:
       - database
       - pgbouncer

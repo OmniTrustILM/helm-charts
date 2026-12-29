@@ -22,10 +22,10 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 - [ILM](charts/ilm) (**umbrella chart**)
 - [Auth Service](charts/auth-service)
 - [Auth OPA Policies](charts/auth-opa-policies)
-- [Messaging RabbitMQ](charts/messaging-rabbitmq)
+- [Messaging RabbitMQ](https://github.com/OmniTrustILM/messaging-rabbitmq/tree/main/deploy/charts/messaging-rabbitmq)
 
 **API Gateways**
-- [API Gateway Kong](charts/api-gateway-kong)
+- [API Gateway Kong](https://github.com/OmniTrustILM/api-gateway-kong/tree/main/deploy/charts/api-gateway-kong)
 
 **Front ends**
 - [FE Administrator](charts/fe-administrator)

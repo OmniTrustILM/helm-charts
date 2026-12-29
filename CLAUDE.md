@@ -84,7 +84,7 @@ charts/<name>/
 
 ## CI/CD
 
-- **PR checks** (`check_pr.yml`) — Runs the render tests and calls the shared `charts-test.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which checks the version format of the changed charts, lints them and installs them on a KinD cluster. PostgreSQL comes from `tests/compose.yaml`
+- **PR checks** (`check_pr.yml`) — Runs the render tests and calls the shared `charts-test.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which checks the version format of the changed charts, lints them and installs them on a KinD cluster. PostgreSQL comes from `tests/compose.yaml`. On a push to `main` only the render tests run, and the SonarCloud analysis (`sonar.yml`) starts after them
 - Some charts use private images, and GitHub gives fork pull requests no registry credentials, so their install fails. Review the whole change first, then test it on a branch of this repository, where it runs with those credentials
 - **Publishing** (`publish_charts.yml`) — On push to main or tag; calls the shared `charts-publish.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which packages, pushes to `oci://hub.omnitrustregistry.com/ilm-helm` and signs with Cosign
 - Charts are published in dependency order: the umbrella last

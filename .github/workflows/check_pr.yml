@@ -3,6 +3,8 @@ name: Check PR
 on:
   pull_request:
     branches: [ main ]
+  push:
+    branches: [ main ]
 
 permissions:
   contents: read
@@ -30,8 +32,19 @@ jobs:
           python -m pip install -r tests/requirements.txt
           python -m unittest discover -s tests -p 'test_*.py' -v
 
+      # The shared workflow needs a file from this run. All Python code here is
+      # tests, so there is no coverage, and the file only names the commit.
+      - name: Name the analysed commit
+        run: git rev-parse HEAD > analysed-commit.txt
+
+      - name: Hand over the analysis inputs
+        uses: OmniTrustILM/.github/.github/actions/sonar-inputs@main
+        with:
+          paths: analysed-commit.txt
+
   charts:
     name: Charts
+    if: github.event_name == 'pull_request'
     uses: OmniTrustILM/.github/.github/workflows/charts-test.yml@main
     with:
       chart-dirs: charts

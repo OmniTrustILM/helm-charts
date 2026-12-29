@@ -132,15 +132,6 @@ class CredentialSecretReferences(unittest.TestCase):
         self.assert_ref(workload, 'JDBC_PASSWORD', 'external-core-database', 'jdbcPassword')
         assert_no_credential_sentinels(self, [workload], ['SYNTHETIC_DB_PASSWORD'])
 
-    def test_auth_complete_connection_string_reference(self):
-        values = synthetic_values('auth-service')
-        values['database'] = {'existingSecret': 'external-auth-database'}
-        objects = render('auth-service', values)
-        self.assert_no_secret(objects, 'auth-secret')
-        workload = object_by_name(objects, 'Deployment', 'auth-deployment')
-        self.assert_ref(workload, 'AUTH_DB_CONNECTION_STRING', 'external-auth-database', 'connection-string')
-        self.assertNotIn('checksum/secret', workload['spec']['template']['metadata']['annotations'])
-
     def test_database_references_work_standalone_and_in_umbrella(self):
         for enabled in (True, False):
             with self.subTest(pgbouncer=enabled):
@@ -154,48 +145,6 @@ class CredentialSecretReferences(unittest.TestCase):
                                 'AUTH_DB_CONNECTION_STRING', 'external-auth-database', 'connection-string')
                 if enabled:
                     self.assert_no_secret(objects, 'pg-bouncer-secret')
-
-    def test_keycloak_existing_secret_preserves_seven_keys(self):
-        values = synthetic_values('keycloak-internal')
-        values['existingSecret'] = 'external-keycloak-credentials'
-        objects = render('keycloak-internal', values)
-        self.assert_no_secret(objects, 'keycloak-internal-secret')
-        workload = object_by_name(objects, 'Deployment', 'keycloak-internal-deployment')
-        for env, key in [('KEYCLOAK_ADMIN', 'username'), ('KEYCLOAK_ADMIN_PASSWORD', 'password'),
-                         ('KC_DB_USERNAME', 'database_user'), ('KC_DB_PASSWORD', 'database_password'),
-                         ('PGHOST', 'database_host'), ('PGPORT', 'database_port'),
-                         ('PGDATABASE', 'database_name'), ('PGUSER', 'database_user'),
-                         ('PGPASSWORD', 'database_password')]:
-            self.assert_ref(workload, env, 'external-keycloak-credentials', key)
-
-    def test_realm_secret_keeps_schema_script(self):
-        values = synthetic_values('keycloak-internal')
-        values['realmImport'] = {'existingSecret': 'external-realm'}
-        for schema in (True, False):
-            with self.subTest(schema=schema):
-                values['createDbSchema'] = schema
-                objects = render('keycloak-internal', values)
-                config = object_by_name(objects, 'ConfigMap', 'keycloak-internal-configmap')
-                self.assertEqual(set(config['data']), {'create_schema.sh'})
-                assert_no_credential_sentinels(self, [config], ['SYNTHETIC_REALM_PASSWORD', 'SYNTHETIC_OAUTH_SECRET'])
-                workload = object_by_name(objects, 'Deployment', 'keycloak-internal-deployment')
-                spec = workload['spec']['template']['spec']
-                container = spec['containers'][0]
-                self.assertEqual('lifecycle' in container, schema)
-                self.assertIn({'name': 'keycloak-internal-configmap-volume',
-                               'mountPath': '/opt/keycloak/create_schema.sh', 'subPath': 'create_schema.sh'},
-                              container['volumeMounts'])
-
-    def test_custom_realm_key_maps_to_fixed_import_path(self):
-        values = synthetic_values('keycloak-internal')
-        values['realmImport'] = {'existingSecret': 'external-realm', 'key': 'saved-realm.json'}
-        workload = object_by_name(render('keycloak-internal', values), 'Deployment', 'keycloak-internal-deployment')
-        spec = workload['spec']['template']['spec']
-        self.assertIn({'name': 'keycloak-internal-realm-volume', 'secret': {
-            'secretName': 'external-realm', 'items': [{'key': 'saved-realm.json', 'path': 'ilm_realm.json'}]}},
-                      spec['volumes'])
-        self.assertIn({'name': 'keycloak-internal-realm-volume', 'mountPath': '/opt/keycloak/data/import/ilm_realm.json',
-                       'subPath': 'ilm_realm.json', 'readOnly': True}, spec['containers'][0]['volumeMounts'])
 
     def test_oauth_reference_overrides_inline(self):
         values = synthetic_values('ilm')

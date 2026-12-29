@@ -20,15 +20,15 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 
 **Core**
 - [ILM](charts/ilm) (**umbrella chart**)
-- [Auth Service](charts/auth-service)
-- [Auth OPA Policies](charts/auth-opa-policies)
+- [Auth Service](https://github.com/OmniTrustILM/auth/tree/main/deploy/charts/auth-service)
+- [Auth OPA Policies](https://github.com/OmniTrustILM/auth-opa-policies/tree/main/deploy/charts/auth-opa-policies)
 - [Messaging RabbitMQ](https://github.com/OmniTrustILM/messaging-rabbitmq/tree/main/deploy/charts/messaging-rabbitmq)
 
 **API Gateways**
 - [API Gateway Kong](https://github.com/OmniTrustILM/api-gateway-kong/tree/main/deploy/charts/api-gateway-kong)
 
 **Front ends**
-- [FE Administrator](charts/fe-administrator)
+- [FE Administrator](https://github.com/OmniTrustILM/fe-administrator/tree/main/deploy/charts/fe-administrator)
 
 **Connectors**
 - [Common Credential Provider](https://github.com/OmniTrustILM/common-credential-provider/tree/main/deploy/charts/common-credential-provider)
@@ -45,7 +45,7 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 
 **Optional components**
 
-- [Keycloak Internal](charts/keycloak-internal) (internal Keycloak instance that can be used for authentication through OIDC and connect with various identity providers)
+- [Keycloak Internal](https://github.com/OmniTrustILM/keycloak-optimized/tree/main/deploy/charts/keycloak-internal) (internal Keycloak instance that can be used for authentication through OIDC and connect with various identity providers)
 > :warning:
 > For internal Keycloak to process request properly, it is important to have hostname of the ILM platform included in the DNS resolver.
 > For local testing, you can upgrade the ILM chart with the `--set apiGateway.hostAliases.resolveInternalKeycloak=true`. This will resolve the internal Keycloak inside the cluster with proper IP address.

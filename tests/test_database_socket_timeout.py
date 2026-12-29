@@ -51,15 +51,6 @@ class DatabaseSocketTimeout(unittest.TestCase):
             self.assertEqual(env[user_env]['valueFrom'], env['JDBC_USERNAME']['valueFrom'], deployment)
             self.assertEqual(env[pass_env]['valueFrom'], env['JDBC_PASSWORD']['valueFrom'], deployment)
 
-    def test_standalone_scheduler_reads_its_own_database_values(self):
-        values = synthetic_values('scheduler-service')
-        values['global']['database']['pgBouncer'] = {'enabled': False}
-        values['database'] = {'socketTimeoutSeconds': '45'}
-        env = container_env(render('scheduler-service', values), 'scheduler-service')
-        self.assertEqual(env['JDBC_URL']['value'],
-                         'jdbc:postgresql://db.example.invalid:5432/testdb?characterEncoding=UTF-8&socketTimeout=45')
-        self.assertIn('SPRING_LIQUIBASE_URL', env)
-
     def test_invalid_values_are_refused(self):
         for value in ('-1', 'abc', 1.5, 0, '0', False, 86401):
             values = synthetic_values('ilm')

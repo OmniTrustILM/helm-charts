@@ -13,17 +13,17 @@ ILM Helm Charts repository for the ILM (OmniTrust ILM) certificate/trust lifecyc
 # Lint changed charts (requires chart-testing CLI: https://github.com/helm/chart-testing)
 ct lint --target-branch main --check-version-increment=false
 
-# Lint a specific chart with helm
-helm lint charts/<chart-name>
+# Lint with helm only
+helm lint charts/ilm
 ```
 
 ### Dependency Management
 ```bash
-# Update all chart dependencies
+# Update the dependencies of the umbrella chart
 ./update-all-dependencies.sh
 
-# Update a single chart's dependencies
-helm dependency update charts/<chart-name> --skip-refresh
+# List every pinned chart with its repository and its latest release
+./list-chart-versions.sh
 ```
 
 ### Testing
@@ -31,8 +31,8 @@ helm dependency update charts/<chart-name> --skip-refresh
 # Run chart-testing install tests (requires a running Kubernetes cluster)
 ct install --namespace chart-testing --target-branch main
 
-# Template a chart locally for inspection
-helm template charts/<chart-name>
+# Template the chart locally for inspection
+helm template charts/ilm
 ```
 
 ## Architecture
@@ -59,27 +59,11 @@ The umbrella chart cascades configuration to all subcharts via `global.*` values
 
 Individual charts merge global and local values using `pluck` (e.g., `pluck "host" $.Values.global.database $.Values.database | compact | first`).
 
-### Chart Template Pattern
-Each application chart follows a consistent structure:
-```
-charts/<name>/
-  Chart.yaml          # Depends on chart-lib
-  values.yaml
-  templates/
-    _helpers.tpl       # Chart-specific helpers wrapping chart-lib
-    <name>-deployment.yaml
-    <name>-service.yaml
-    <name>-secret.yaml
-    trusted-certificates-secret.yaml
-    rbac/
-    tests/
-```
-
 ## Versioning
 
 - **Development:** `X.Y.Z-PATCH-develop` (e.g., `1.6.3-1-develop`) — required for PRs to main from non-release branches
 - **Release:** `X.Y.Z-PATCH` (e.g., `1.6.3-1`) — required for PRs from `release*` branches and tag pushes
-- `check_pr.yml` enforces the version format on pull requests, for the umbrella too when only another chart changed. `publish_charts.yml` skips a chart with the other kind of version: a branch push publishes only `-develop` versions, a tag push only release versions
+- `check_pr.yml` enforces the version format on pull requests. `publish_charts.yml` skips the chart when it has the other kind of version: a branch push publishes only `-develop` versions, a tag push only release versions
 - `--check-version-increment=false` is used with chart-testing (custom versioning scheme)
 
 ## CI/CD
@@ -87,31 +71,24 @@ charts/<name>/
 - **PR checks** (`check_pr.yml`) — Runs the render tests and calls the shared `charts-test.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which checks the version format of the changed charts, lints them and installs them on a KinD cluster. PostgreSQL comes from `tests/compose.yaml`. On a push to `main` only the render tests run, and the SonarCloud analysis (`sonar.yml`) starts after them
 - Some charts use private images, and GitHub gives fork pull requests no registry credentials, so their install fails. Review the whole change first, then test it on a branch of this repository, where it runs with those credentials
 - **Publishing** (`publish_charts.yml`) — On push to main or tag; calls the shared `charts-publish.yml` of [OmniTrustILM/.github](https://github.com/OmniTrustILM/.github), which packages, pushes to `oci://hub.omnitrustregistry.com/ilm-helm` and signs with Cosign
-- Charts are published in dependency order: the umbrella last
-- The `ilm` umbrella packages a frozen copy of every subchart, so a change to *any* chart also triggers the umbrella — even when `charts/ilm`'s own files are untouched. Both workflows handle this case through the `umbrella-chart` input: `check_pr.yml` lints and installs the umbrella as well, and `publish_charts.yml` repackages and republishes it when its version fits the push (see Versioning). This keeps the deployed umbrella artifact in sync with its subcharts (it would otherwise embed the pre-change copy)
+- The `ilm` umbrella packages a frozen copy of every subchart, and a change of a chart in another repository does not publish it again. When the subchart was published again with the same `-develop` version, run `Publish Charts` by hand on `main` (`gh workflow run publish_charts.yml --ref main`): it publishes the current `-develop` version of the umbrella again and moves the `0.0.0` tag to it. When the subchart has a new version, the pins are exact, so change `charts/ilm/Chart.yaml` and `Chart.lock` instead; the merge publishes the umbrella
 
 ## Release Preparation
 
-Charts are released in this order, each only when it changed: `chart-lib` in `helm-common`, then `messaging-rabbitmq` in its repository, then the other charts in their own repositories, then the charts here.
+The release order and the steps are in the README, section "Release". This is how the workflows behave during a release:
 
-Cutting a platform release (e.g. `2.19.0`) means moving every chart off its development version. The steps below reflect how the workflows behave, not just convention.
-
-1. **Branch from `main` as `release/X.Y.Z`.** `check_pr.yml` keys its version gate off the head branch name: a branch starting with `release` must have *no* `-develop` in any changed chart or the umbrella, every other branch must have `-develop` in *all* of them. A differently named branch fails the PR immediately.
-2. **Look up each component's latest release** with `gh api repos/OmniTrustILM/<repo>/releases/latest`. The chart repo names do not always match the component repo names: `auth-service` → `auth`, `scheduler-service` → `scheduler`, `keycloak-internal` → `keycloak-optimized`, `fe-administrator` → `fe-administrator`, and the umbrella's own image → `core`.
-3. **Apply the two chart-version rules.** When a chart's `appVersion` advances, its `version` becomes the plain new appVersion and the `-PATCH` counter is dropped (`1.6.3-2` → `1.7.0`). When only chart content changed, keep the counter and strip the suffix (`1.0.2-4-develop` → `1.0.2-4`). A chart being released for the first time drops the counter too (`1.0.0-1-develop` → `1.0.0`).
-4. **Keep `appVersion`, `values.yaml` `image.tag`, and the `image.tag` row in `README.md` in sync.** They drift easily — `scheduler-service` shipped 2.18.0 with `appVersion: 1.1.1` and `tag: 1.1.0`. The umbrella's core tag lives in `charts/ilm/values.yaml` and is documented in `charts/ilm/docs/configurable-parameters.md`.
-5. **Touch only charts that actually change.** A tag publishes every chart with a release version that changed since the previous tag, and the umbrella with them; such a chart is re-packaged and pushed at whatever version its `Chart.yaml` names. Editing an unchanged chart — even only its `Chart.lock` — makes the workflow push a version that is already in the registry. Charts with no commits since the previous release tag should be left byte-identical. Confirm with `git log <previous-release-commit>..HEAD -- charts/<name>`.
-6. **Move the dependencies from other repositories to released versions.** `api-gateway-kong`, `auth-opa-policies`, `auth-service` (released from `auth`), `common-credential-provider`, `cryptosense-discovery-provider`, `ct-logs-discovery-provider`, `email-notification-provider`, `external-authority-provider`, `fe-administrator`, `hashicorp-vault-connector`, `keycloak-internal` (released from `keycloak-optimized`), `keystore-entity-provider`, `mcp-server`, `messaging-rabbitmq`, `network-discovery-provider` (released from `ip-discovery-provider`), `otpki-connector`, `pg-bouncer`, `provisioning-rabbitmq`, `pyadcs-connector`, `scheduler-service` (released from `scheduler`), `software-cryptography-provider`, `timestamp-formatting-connector`, `webhook-notification-provider` and `x509-compliance-provider` come from the registry, so the workflows' version checks do not see them. Their charts and images must be released first; then pin the released chart versions in `charts/ilm/Chart.yaml`. `scheduler-service` and `provisioning-rabbitmq` pin `messaging-rabbitmq` in their own repositories, so it is released before them. The same holds for `chart-lib`, which every `Chart.yaml` pins: a new library version is a change of every chart that takes it. A chart from another repository has to depend on `chart-lib` too.
-7. **Sync the umbrella and regenerate the locks**, then verify with `ct lint --target-branch main --check-version-increment=false` and by rendering the umbrella against each file in `charts/ilm/ci/`.
-8. **Merge, then tag.** The run of `publish_charts.yml` for the merge commit on `main` passes but publishes none of the released charts: it skips every chart without `-develop` and lists it in the job summary. The actual publish happens on the subsequent `X.Y.Z` tag push, which skips charts that still have a `-develop` version with a warning, so check the run after tagging.
+- **Branch name.** `check_pr.yml` takes the expected version format from the head branch: a branch starting with `release` must have a release version, every other branch a `-develop` version. A differently named branch fails the pull request immediately.
+- **Pins.** The workflows refuse an umbrella with a release version while `charts/ilm/Chart.yaml` or `Chart.lock` names a `-develop` version. `list-chart-versions.sh` shows the pins of `Chart.yaml` and fails on a `release*` branch while a `-develop` version is left; it does not read `Chart.lock`.
+- **Umbrella version.** For a new platform version, `version` and `appVersion` are that version (`2.21.0-1-develop` → `2.22.0`). When only the chart or its pins change after a release, keep `appVersion` and the counter and drop the suffix (`2.21.0-1-develop` → `2.21.0-1`).
+- **Core image.** The tag is in `charts/ilm/values.yaml` and is documented in `charts/ilm/docs/configurable-parameters.md`. Keep both in sync.
+- **Merge, then tag.** The run of `publish_charts.yml` for the merge commit on `main` passes but publishes nothing: it skips a chart without `-develop` and lists it in the job summary. The tag push publishes the chart. It skips a chart that still has a `-develop` version with a warning, so check the run after tagging.
 
 ## Development Notes
 
-- Dependencies on charts of this repository use `repository: file://../<chart-name>` for local development (commented-out OCI references show production registry)
 - Test values for various deployment scenarios are in `for-testing/` and `charts/ilm/ci/`
 - Dummy certificates in `dummy-certificates/` are included by default for dev/testing
-- `api-gateway-kong`, `auth-opa-policies`, `auth-service`, `chart-lib`, `common-credential-provider`, `cryptosense-discovery-provider`, `ct-logs-discovery-provider`, `email-notification-provider`, `external-authority-provider`, `fe-administrator`, `hashicorp-vault-connector`, `keycloak-internal`, `keystore-entity-provider`, `mcp-server`, `messaging-rabbitmq`, `network-discovery-provider`, `otpki-connector`, `pg-bouncer`, `provisioning-rabbitmq`, `pyadcs-connector`, `scheduler-service`, `software-cryptography-provider`, `timestamp-formatting-connector`, `webhook-notification-provider` and `x509-compliance-provider` are released from their own repositories, so the charts take them from `oci://hub.omnitrustregistry.com/ilm-helm`. Never add a chart folder with one of these names here: the publish workflow would push a second, competing version and move its `0.0.0` tag. The same holds for `ejbca-ng-connector`, which the umbrella does not contain
-- When adding a new chart, add it to `update-all-dependencies.sh` and if it's a subchart of the umbrella, add a dependency entry in `charts/ilm/Chart.yaml`
-- When bumping a subchart's `version`, also bump its matching dependency `version:` in `charts/ilm/Chart.yaml` (the umbrella pins each subchart to an exact version) and run `helm dependency update charts/ilm`. The pull request checks resolve the umbrella's dependencies on any chart change, so a mismatch fails the workflow with a cryptic `can't get a valid version for dependency` error. A version bump also puts `charts/ilm` directly in the changed set.
-- `messaging-rabbitmq` is a dependency of `scheduler-service` and `provisioning-rabbitmq` as well as of the umbrella, so bumping it means a new version of both charts in their repositories and three new pins in `charts/ilm/Chart.yaml`
-- The logging env var in each deployment template has to name the Java package of the chart's pinned `appVersion`, otherwise `logging.level` silently has no effect. The charts of ILM's own Java components here set `LOGGING_LEVEL_COM_OTILM`.
+- Every chart except `ilm` is released from its own repository. The comment above each dependency in `charts/ilm/Chart.yaml` names it, and `list-chart-versions.sh` reads it from there, so keep the form of the comment. Never add the folder of another chart here: the publish workflow would push a second, competing version and move its `0.0.0` tag. `tests/test_chart_folders.py` refuses it
+- To add a subchart, release it from its own repository, then add a dependency entry with that comment in `charts/ilm/Chart.yaml`
+- The umbrella pins each subchart to an exact version. After changing a pin, run `./update-all-dependencies.sh` and commit `Chart.lock`; otherwise the workflow fails because the lock file is out of sync
+- `messaging-rabbitmq` is a dependency of `scheduler-service` and `provisioning-rabbitmq` as well as of the umbrella, so a new version of it means a new version of both charts in their repositories and three new pins in `charts/ilm/Chart.yaml`
+- The logging variable in `charts/ilm/templates/core-deployment.yaml` has to name the Java package of Core (`LOGGING_LEVEL_COM_OTILM`), otherwise `logging.level` silently has no effect

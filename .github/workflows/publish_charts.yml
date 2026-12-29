@@ -4,6 +4,8 @@ on:
     branches: [ main ]
     tags:
       - '*'
+  # Publishes the umbrella chart again after a chart it takes from the registry changed.
+  workflow_dispatch:
 
 # One publisher at a time per ref, and every push waits its turn: each run publishes only
 # the charts its own push changed.
@@ -21,6 +23,7 @@ jobs:
     with:
       chart-dirs: charts
       umbrella-chart: charts/ilm
+      publish-umbrella: ${{ github.event_name == 'workflow_dispatch' }}
     secrets:
       HELM_USERNAME: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
       HELM_PASSWORD: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}

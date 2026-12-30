@@ -121,9 +121,10 @@ def _chart_overrides():
     return overrides
 
 
-def _fetch_oci(dependency, target):
+def _fetch_oci(dependency, target, baseline):
     """Unpack a chart released from another repository and return its version."""
-    override = _chart_overrides().get(dependency['name'])
+    # The baseline is the published state, so a checkout never replaces a chart there.
+    override = None if baseline else _chart_overrides().get(dependency['name'])
     if not override:
         source = _pull_oci(f"{dependency['repository']}/{dependency['name']}", dependency['version'])
         shutil.copytree(source, target, dirs_exist_ok=True)
@@ -144,14 +145,14 @@ def _build(chart, baseline):
     if not (path / 'Chart.yaml').exists():
         # Released from its own repository: the umbrella's dependency names the registry and the version.
         umbrella = yaml.safe_load((path.parent / 'ilm' / 'Chart.yaml').read_text())
-        _fetch_oci(next(d for d in umbrella['dependencies'] if d['name'] == chart), path)
+        _fetch_oci(next(d for d in umbrella['dependencies'] if d['name'] == chart), path, baseline)
         return path
     metadata = yaml.safe_load((path / 'Chart.yaml').read_text())
     for dependency in metadata.get('dependencies', []):
         repository = dependency.get('repository', '')
         target = path / 'charts' / dependency['name']
         if repository.startswith('oci://'):
-            version = _fetch_oci(dependency, target)
+            version = _fetch_oci(dependency, target, baseline)
             if version != dependency['version']:
                 # Helm takes an unpacked chart for the dependency, with its alias and condition, only when its version
                 # satisfies the pinned one.

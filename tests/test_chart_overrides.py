@@ -120,6 +120,14 @@ class ChartOverridesRenderTest(ChartOverridesTest):
         self.assertIn('override-marker', self.labels('ilm', 'app.kubernetes.io/version'))
         self.assertEqual(UMBRELLA.read_bytes(), (helm_render.chart_path('ilm') / 'Chart.yaml').read_bytes())
 
+    def test_baseline_keeps_the_published_chart(self):
+        self.change_metadata(version='0.0.0-override')
+        with mock.patch.object(helm_render, 'BASELINE', 'HEAD'):
+            objects = render('ilm', synthetic_values('ilm'), baseline=True)
+        charts = {obj['metadata'].get('labels', {}).get('helm.sh/chart') for obj in objects}
+        self.assertIn(f'authService-{self.pinned_version}', charts)
+        self.assertNotIn('authService-0.0.0-override', charts)
+
     def test_chart_rendered_on_its_own(self):
         self.change_metadata(version='0.0.0-override')
         self.assertIn('auth-service-0.0.0-override', self.labels('auth-service', 'helm.sh/chart'))

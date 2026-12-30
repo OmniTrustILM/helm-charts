@@ -115,7 +115,7 @@ def _chart_overrides():
                                  "use the dependency's name, not its alias")
         if not (Path(path) / 'Chart.yaml').is_file():
             raise AssertionError(f'The override of {name} has no Chart.yaml in {path}')
-        if any(child.is_symlink() for child in Path(path).rglob('*')):
+        if Path(path).is_symlink() or any(child.is_symlink() for child in Path(path).rglob('*')):
             # The checkout may come from a pull request, and a link could bring any file of the machine into the chart.
             raise AssertionError(f'The override of {name} has a symbolic link in {path}')
     return overrides

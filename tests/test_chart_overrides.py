@@ -77,6 +77,12 @@ class ChartOverridesParsingTest(ChartOverridesTest):
         with self.assertRaisesRegex(AssertionError, 'symbolic link'):
             self.overrides(ILM_CHART_OVERRIDES=f'auth-service={checkout}')
 
+    def test_checkout_that_is_a_symbolic_link_is_rejected(self):
+        link = self.tmp / 'link'
+        link.symlink_to(self.checkout('target'))
+        with self.assertRaisesRegex(AssertionError, 'symbolic link'):
+            self.overrides(ILM_CHART_OVERRIDES=f'auth-service={link}')
+
     def test_name_has_to_be_the_name_of_a_dependency(self):
         checkout = self.checkout('checkout')
         for name in ('no-such-chart', 'authService'):

@@ -11,6 +11,7 @@ Use the [ILM Chart](charts/ilm) to deploy the platform.
 ## Structure of the charts
 
 The charts are built in a way that you can install them separately, if you want.
+This repository holds only the umbrella chart. Every other chart is maintained and released in the repository of its component.
 There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the platform. You can use it to install complete platform including selected sub-charts as components of the platform.
 
 ### List of charts
@@ -21,6 +22,7 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 **Core**
 - [ILM](charts/ilm) (**umbrella chart**)
 - [Auth Service](https://github.com/OmniTrustILM/auth/tree/main/deploy/charts/auth-service)
+- [Scheduler Service](https://github.com/OmniTrustILM/scheduler/tree/main/deploy/charts/scheduler-service)
 - [Auth OPA Policies](https://github.com/OmniTrustILM/auth-opa-policies/tree/main/deploy/charts/auth-opa-policies)
 - [Messaging RabbitMQ](https://github.com/OmniTrustILM/messaging-rabbitmq/tree/main/deploy/charts/messaging-rabbitmq)
 
@@ -42,13 +44,39 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 - [Software Cryptography Provider](https://github.com/OmniTrustILM/software-cryptography-provider/tree/main/deploy/charts/software-cryptography-provider)
 - [Email Notification Provider](https://github.com/OmniTrustILM/email-notification-provider/tree/main/deploy/charts/email-notification-provider)
 - [Webhook Notification Provider](https://github.com/OmniTrustILM/webhook-notification-provider/tree/main/deploy/charts/webhook-notification-provider)
+- External Authority Provider, OTPKI Connector and Timestamp Formatting Connector (their repositories are private)
 
 **Optional components**
 
+- [MCP Server](https://github.com/OmniTrustILM/mcp-server/tree/main/deploy/charts/mcp-server)
+- [PgBouncer](https://github.com/OmniTrustILM/pg-bouncer/tree/main/deploy/charts/pg-bouncer)
+- [Provisioning RabbitMQ](https://github.com/OmniTrustILM/provisioning-rabbitmq/tree/main/deploy/charts/provisioning-rabbitmq)
 - [Keycloak Internal](https://github.com/OmniTrustILM/keycloak-optimized/tree/main/deploy/charts/keycloak-internal) (internal Keycloak instance that can be used for authentication through OIDC and connect with various identity providers)
 > :warning:
 > For internal Keycloak to process request properly, it is important to have hostname of the ILM platform included in the DNS resolver.
 > For local testing, you can upgrade the ILM chart with the `--set apiGateway.hostAliases.resolveInternalKeycloak=true`. This will resolve the internal Keycloak inside the cluster with proper IP address.
+
+## Release
+
+The umbrella chart packages copies of the charts it depends on, so it is released last. Release a chart only when it changed, in this order:
+
+1. [`chart-lib`](https://github.com/OmniTrustILM/helm-common)
+2. [`messaging-rabbitmq`](https://github.com/OmniTrustILM/messaging-rabbitmq), which `scheduler-service` and `provisioning-rabbitmq` also use
+3. the other charts, in any order, each with the release of its component
+4. the umbrella chart in this repository
+
+To release the umbrella chart:
+
+1. Create a branch `release/X.Y.Z` from `main`.
+2. Run `./list-chart-versions.sh`. It lists every pinned chart with its repository and its latest release. Release what is missing, and pin the released versions in `charts/ilm/Chart.yaml`. On a `release*` branch the script fails while a development version is pinned.
+3. Set the version of the chart and the tag of the Core image, then run `./update-all-dependencies.sh` and commit `Chart.lock`.
+4. Lint the chart, render it with each file in `charts/ilm/ci/`, and test the upgrade from the previous release.
+5. Merge the pull request, then push the tag `X.Y.Z` on the merge commit. The tag publishes the chart.
+
+Between releases, a chart that changes in another repository does not publish the umbrella chart again:
+
+- When the chart has a new version, change its version in `charts/ilm/Chart.yaml`, run `./update-all-dependencies.sh` and commit `Chart.lock`. The merge publishes the umbrella chart.
+- When the chart was published again with the same development version, run the workflow `Publish Charts` by hand on `main`.
 
 ## Private containers
 

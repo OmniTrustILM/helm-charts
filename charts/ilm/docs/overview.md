@@ -83,7 +83,7 @@ helm uninstall --namespace ilm ilm-tlm
 ```
 
 :::info[Helm chart]
-See [ILM-Helm-Charts](https://github.com/OmniTrustILM/helm-charts) for description of all charts and sub-charts that are available for the platform.
+See [ILM-Helm-Charts](https://github.com/OmniTrustILM/helm-charts) for the list of all charts and sub-charts of the platform. Each sub-chart is maintained and released in the repository of its component.
 :::
 
 ## High Availability

@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINE = os.environ.get('ILM_COMPATIBILITY_BASELINE')
 ARCHIVE_SHA256 = '5a63c556841b4c920896ab59e82d3b7f3266325b162f21096b427a321dd1cb13'
 HELM = os.environ.get('HELM_BIN', 'helm')
-MCP_SERVER_CHART = os.environ.get('MCP_SERVER_CHART')
 COMPONENTS = {
     'common-credential-provider': 'commonCredentialProvider',
     'email-notification-provider': 'emailNotificationProvider',
@@ -94,15 +93,49 @@ def _pull_oci(reference, version):
     return Path(tmp.name) / reference.rsplit('/', 1)[1]
 
 
+def _chart_overrides():
+    """Checkouts to use instead of the published charts, by dependency name."""
+    overrides = {}
+    if os.environ.get('MCP_SERVER_CHART'):
+        overrides['mcp-server'] = os.environ['MCP_SERVER_CHART']
+    entries = os.environ.get('ILM_CHART_OVERRIDES')
+    for entry in entries.split(',') if entries else ():
+        name, _, path = entry.partition('=')
+        if not name or not path:
+            raise AssertionError(f'ILM_CHART_OVERRIDES takes name=/path entries, got {entry!r}')
+        overrides[name] = path
+    if not overrides:
+        return overrides
+    umbrella = yaml.safe_load((ROOT / 'charts' / 'ilm' / 'Chart.yaml').read_text())
+    names = {dependency['name'] for dependency in umbrella['dependencies']}
+    for name, path in overrides.items():
+        if name not in names:
+            # Ignoring it would pass the tests without the chart they are meant to test.
+            raise AssertionError(f'The override {name}={path} names no dependency of charts/ilm/Chart.yaml; '
+                                 "use the dependency's name, not its alias")
+        if not (Path(path) / 'Chart.yaml').is_file():
+            raise AssertionError(f'The override of {name} has no Chart.yaml in {path}')
+        if any(child.is_symlink() for child in Path(path).rglob('*')):
+            # The checkout may come from a pull request, and a link could bring any file of the machine into the chart.
+            raise AssertionError(f'The override of {name} has a symbolic link in {path}')
+    return overrides
+
+
 def _fetch_oci(dependency, target):
-    """Unpack a chart released from another repository."""
-    if MCP_SERVER_CHART and dependency['name'] == 'mcp-server':
-        # A checkout of the chart, for behavior that is not yet in a published version. Helm takes a chart for the
-        # dependency, with its alias and condition, only when its Chart.yaml version satisfies the pinned one.
-        shutil.copytree(MCP_SERVER_CHART, target, dirs_exist_ok=True)
-        return
-    source = _pull_oci(f"{dependency['repository']}/{dependency['name']}", dependency['version'])
-    shutil.copytree(source, target, dirs_exist_ok=True)
+    """Unpack a chart released from another repository and return its version."""
+    override = _chart_overrides().get(dependency['name'])
+    if not override:
+        source = _pull_oci(f"{dependency['repository']}/{dependency['name']}", dependency['version'])
+        shutil.copytree(source, target, dirs_exist_ok=True)
+        return dependency['version']
+    shutil.copytree(override, target, dirs_exist_ok=True)
+    metadata = yaml.safe_load((target / 'Chart.yaml').read_text())
+    if metadata.get('dependencies') and not any((target / 'charts').glob('*')):
+        # A pulled chart brings its dependencies, a checkout usually does not.
+        result = subprocess.run([HELM, 'dependency', 'build', str(target)], capture_output=True, text=True)
+        if result.returncode:
+            raise AssertionError(result.stderr)
+    return metadata['version']
 
 
 @lru_cache(maxsize=None)
@@ -118,7 +151,12 @@ def _build(chart, baseline):
         repository = dependency.get('repository', '')
         target = path / 'charts' / dependency['name']
         if repository.startswith('oci://'):
-            _fetch_oci(dependency, target)
+            version = _fetch_oci(dependency, target)
+            if version != dependency['version']:
+                # Helm takes an unpacked chart for the dependency, with its alias and condition, only when its version
+                # satisfies the pinned one.
+                dependency['version'] = version
+                (path / 'Chart.yaml').write_text(yaml.safe_dump(metadata, sort_keys=False))
             continue
         if not repository.startswith('file://../'):
             raise AssertionError('Tests require file:// or oci:// chart dependencies')

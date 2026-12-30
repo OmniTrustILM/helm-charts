@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -26,6 +28,17 @@ jobs:
         with:
           python-version: '3.15'
           check-latest: true
+
+      # A chart change that is not published yet: the description names its pull request on a
+      # line of its own, Depends-On: OmniTrustILM/core#<number>. Only that number is read.
+      - name: Take Core's chart from a pull request
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python tests/depends_on.py OmniTrustILM/core "$RUNNER_TEMP/core"
+          if [[ -d "$RUNNER_TEMP/core" ]]; then
+            echo "ILM_CHART_OVERRIDES=core=$RUNNER_TEMP/core/deploy/charts/core" >> "$GITHUB_ENV"
+          fi
 
       - name: Run all render tests
         run: |
@@ -41,6 +54,52 @@ jobs:
         uses: OmniTrustILM/.github/.github/actions/sonar-inputs@main
         with:
           paths: analysed-commit.txt
+
+  upgrade:
+    name: Upgrade (Helm ${{ matrix.helm }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        helm: [v3.22.2, v4.3.3]
+    env:
+      NAMESPACE: ilm-upgrade
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ matrix.helm }}
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+          check-latest: true
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+
+      - name: Start the services
+        run: docker compose --file tests/compose.yaml up --detach --wait
+
+      # GitHub withholds the secrets from fork pull requests; the secret then holds placeholders.
+      - name: Create the namespace and the image pull secret
+        env:
+          REGISTRY_USERNAME: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
+        run: |
+          kubectl create namespace "$NAMESPACE"
+          kubectl create secret docker-registry ilmcred \
+            --namespace "$NAMESPACE" \
+            --docker-server=hub.omnitrustregistry.com \
+            --docker-username="${REGISTRY_USERNAME:-placeholder}" \
+            --docker-password="${REGISTRY_PASSWORD:-placeholder}"
+
+      - name: Upgrade from the last release
+        run: python tests/upgrade.py --helm helm --namespace "$NAMESPACE"
 
   charts:
     name: Charts

@@ -210,7 +210,8 @@ class ValuesFile:
 
     def _document_end(self):
         """The line of the marker that ends the document (...), which stays where it is, or the end of the file."""
-        return next((number for number, line in enumerate(self.lines) if line.rstrip() == '...'), len(self.lines))
+        markers = (number for number, line in enumerate(self.lines) if line.split('#')[0].rstrip() == '...')
+        return next(markers, len(self.lines))
 
     def _open(self, path):
         """Prepare an edit at the path: write a map on the way to it in block style, so that each of its keys has its

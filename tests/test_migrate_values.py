@@ -182,12 +182,12 @@ class LayoutTest(ConverterTest):
         self.assert_converted('''\
             image:
               tag: x
-            ...
+            ... # the end
             ''', '''\
             core:
               image:
                 tag: x
-            ...
+            ... # the end
             ''')
 
     def test_flow_style_is_opened_where_a_key_leaves_it(self):

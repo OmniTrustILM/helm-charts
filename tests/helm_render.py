@@ -17,6 +17,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = os.environ.get('ILM_COMPATIBILITY_BASELINE')
+REPOSITORY_URL = 'https://github.com/OmniTrustILM/helm-charts.git'
 ARCHIVE_SHA256 = '5a63c556841b4c920896ab59e82d3b7f3266325b162f21096b427a321dd1cb13'
 HELM = os.environ.get('HELM_BIN', 'helm')
 COMPONENTS = {
@@ -70,10 +71,13 @@ def _has_commit(commit):
 
 def _extract_charts(commit, destination):
     """Unpack the charts folder of a commit. A shallow clone may lack the commit, so it is fetched once."""
+    # A checkout made by `depends_on.py` has no remote, so the public repository is the second source.
+    for source in ('origin', REPOSITORY_URL):
+        if _has_commit(commit):
+            break
+        subprocess.run(['git', 'fetch', '--depth', '1', source, commit], cwd=ROOT, capture_output=True)
     if not _has_commit(commit):
-        subprocess.run(['git', 'fetch', '--depth', '1', 'origin', commit], cwd=ROOT, capture_output=True)
-        if not _has_commit(commit):
-            raise AssertionError(f'The commit {commit} is not in this clone; fetch it with: git fetch origin {commit}')
+        raise AssertionError(f'The commit {commit} is not in this clone; fetch it with: git fetch {REPOSITORY_URL} {commit}')
     data = subprocess.check_output(['git', 'archive', commit, 'charts'], cwd=ROOT)
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         archive.extractall(destination, filter='data')

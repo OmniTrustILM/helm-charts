@@ -249,7 +249,7 @@ class MissingCommitTest(unittest.TestCase):
 
     def test_unknown_commit_names_the_command_that_fetches_it(self):
         missing = '0' * 40
-        with self.assertRaisesRegex(AssertionError, f'git fetch origin {missing}'):
+        with self.assertRaisesRegex(AssertionError, f'git fetch {helm_render.REPOSITORY_URL} {missing}'):
             commit_charts(missing)
 
 

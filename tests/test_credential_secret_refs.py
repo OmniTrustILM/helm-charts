@@ -281,9 +281,9 @@ class CredentialSecretReferences(unittest.TestCase):
                 normalized = copy.deepcopy(new)
                 for env in mapping:
                     self.env(normalized, env)['valueFrom']['secretKeyRef']['name'] = chart + '-secret'
-                if chart in ('scheduler-service', 'otpki-connector'):
-                    key = 'checksum/config' if chart == 'scheduler-service' else 'checksum/secret'
-                    old['spec']['template']['metadata']['annotations'].pop(key)
+                # The checksum covers the Secret of the chart, which the external one replaces.
+                checksum = 'checksum/config' if chart == 'scheduler-service' else 'checksum/secret'
+                (old['spec']['template']['metadata'].get('annotations') or {}).pop(checksum, None)
                 if chart == 'software-cryptography-provider':
                     # The only addition: the bundle's optional encryption_key, covered by its own test.
                     container = normalized['spec']['template']['spec']['containers'][0]

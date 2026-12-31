@@ -21,6 +21,7 @@ There is one global [ILM Chart](charts/ilm) that acts as umbrella chart for the 
 
 **Core**
 - [ILM](charts/ilm) (**umbrella chart**)
+- [Core](https://github.com/OmniTrustILM/core/tree/main/deploy/charts/core)
 - [Auth Service](https://github.com/OmniTrustILM/auth/tree/main/deploy/charts/auth-service)
 - [Scheduler Service](https://github.com/OmniTrustILM/scheduler/tree/main/deploy/charts/scheduler-service)
 - [Auth OPA Policies](https://github.com/OmniTrustILM/auth-opa-policies/tree/main/deploy/charts/auth-opa-policies)
@@ -62,14 +63,14 @@ The umbrella chart packages copies of the charts it depends on, so it is release
 
 1. [`chart-lib`](https://github.com/OmniTrustILM/helm-common)
 2. [`messaging-rabbitmq`](https://github.com/OmniTrustILM/messaging-rabbitmq), which `scheduler-service` and `provisioning-rabbitmq` also use
-3. the other charts, in any order, each with the release of its component
+3. the other charts, in any order, each with the release of its component. The chart of [`core`](https://github.com/OmniTrustILM/core) is one of them: one tag publishes its image and its chart
 4. the umbrella chart in this repository
 
 To release the umbrella chart:
 
 1. Create a branch `release/X.Y.Z` from `main`.
-2. Run `./list-chart-versions.sh`. It lists every pinned chart with its repository and its latest release. Release what is missing, and pin the released versions in `charts/ilm/Chart.yaml`. On a `release*` branch the script fails while a development version is pinned.
-3. Set the version of the chart and the tag of the Core image, then run `./update-all-dependencies.sh` and commit `Chart.lock`.
+2. Run `./list-chart-versions.sh`. It lists every pinned chart with its repository and its latest release. Release what is missing, and pin the released versions in `charts/ilm/Chart.yaml`. When the pin of `core` changes, update the default of `core.image.tag` in `charts/ilm/docs/configurable-parameters.md` to the one of that chart. On a `release*` branch the script fails while a development version is pinned.
+3. Set the version of the chart, then run `./update-all-dependencies.sh` and commit `Chart.lock`.
 4. Lint the chart, render it with each file in `charts/ilm/ci/`, and test the upgrade from the previous release.
 5. Merge the pull request, then push the tag `X.Y.Z` on the merge commit. The tag publishes the chart.
 

@@ -47,7 +47,7 @@ spec:
               cat /opt/trusted-certs/cert-admin-ca.pem >> /tmp/new-trust.pem &&
               cat /opt/ilm/trusted-certificates.pem >> /tmp/new-trust.pem &&
               kubectl patch secret trusted-certificates -p='{"data":{"ca.crt": "'$( cat /tmp/new-trust.pem | base64 -w 0 )'"}}' &&
-              kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.workloadType | default "Deployment") "StatefulSet") }} &&
+              kubectl rollout restart {{ ternary "statefulset/core" "deployment/core-deployment" (eq (.Values.core.workloadType | default "Deployment") "StatefulSet") }} &&
               PASS={{ randAlphaNum 20 }} &&
               OPENSSL_CONF=/dev/null openssl pkcs12 -export -out /tmp/admin.p12 -in /opt/admin-certificate/tls.crt -inkey /opt/admin-certificate/tls.key -passout pass:$PASS &&
               kubectl delete secret admin-secret --ignore-not-found &&

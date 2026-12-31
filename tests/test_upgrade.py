@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -11,15 +12,20 @@ import upgrade
 NAMESPACE = 'test-ns'
 RELEASE = 'test-release'
 SELECTOR = {'app.kubernetes.io/name': 'platform-core'}
+SCHEMA_ERROR = "- at '/image': value must be 'moved to core.image, see https://example.com/note'"
+INSTALLED = [{'revision': 1, 'status': 'deployed'}]
+OLD_VALUES = str(upgrade.ROOT / 'my-values.yaml')
 
 
-def item(kind, name, spec=None, uid='uid-1', release=RELEASE, namespace=NAMESPACE):
+def item(kind, name, spec=None, uid='uid-1', release=RELEASE, namespace=NAMESPACE, version='1'):
     annotations = {'meta.helm.sh/release-name': release, 'meta.helm.sh/release-namespace': namespace}
-    return {'kind': kind, 'metadata': {'name': name, 'uid': uid, 'annotations': annotations}, 'spec': spec or {}}
+    metadata = {'name': name, 'uid': uid, 'resourceVersion': version, 'annotations': annotations}
+    return {'kind': kind, 'metadata': metadata, 'spec': spec or {}}
 
 
-def service(uid='uid-1', selector=None, cluster_ip='10.0.0.1'):
-    return item('Service', 'core-service', {'selector': selector or SELECTOR, 'clusterIP': cluster_ip}, uid)
+def service(uid='uid-1', selector=None, cluster_ip='10.0.0.1', version='1'):
+    spec = {'selector': selector or SELECTOR, 'clusterIP': cluster_ip}
+    return item('Service', 'core-service', spec, uid, version=version)
 
 
 class SnapshotTest(unittest.TestCase):
@@ -28,11 +34,12 @@ class SnapshotTest(unittest.TestCase):
 
     def test_records_the_identity_of_each_kind(self):
         selector = {'matchLabels': SELECTOR}
+        common = {'uid': 'uid-1', 'resourceVersion': '1'}
         self.assertEqual(
             self.snapshot(item('Deployment', 'core', {'selector': selector}), service(), item('Secret', 'core')),
-            {'Deployment/core': {'uid': 'uid-1', 'selector': selector},
-             'Service/core-service': {'uid': 'uid-1', 'selector': SELECTOR, 'clusterIP': '10.0.0.1'},
-             'Secret/core': {'uid': 'uid-1'}})
+            {'Deployment/core': {**common, 'selector': selector},
+             'Service/core-service': {**common, 'selector': SELECTOR, 'clusterIP': '10.0.0.1'},
+             'Secret/core': common})
 
     def test_ignores_objects_outside_the_release(self):
         self.assertEqual(self.snapshot(
@@ -42,8 +49,8 @@ class SnapshotTest(unittest.TestCase):
 
 
 class CompareTest(unittest.TestCase):
-    def compare(self, before, after):
-        return upgrade.compare(*(upgrade.snapshot(items, RELEASE, NAMESPACE) for items in (before, after)))
+    def compare(self, before, after, **options):
+        return upgrade.compare(*(upgrade.snapshot(items, RELEASE, NAMESPACE) for items in (before, after)), **options)
 
     def test_identical_objects_have_no_difference(self):
         self.assertEqual(self.compare([service()], [service()]), ([], [], []))
@@ -61,25 +68,58 @@ class CompareTest(unittest.TestCase):
         differences, _, _ = self.compare([service()], [service(cluster_ip='10.0.0.2')])
         self.assertEqual(differences, ['Service/core-service: clusterIP changed from "10.0.0.1" to "10.0.0.2"'])
 
+    def test_changed_resource_version_counts_only_on_request(self):
+        before, after = [service()], [service(version='2')]
+        self.assertEqual(self.compare(before, after), ([], [], []))
+        differences, _, _ = self.compare(before, after, fields=upgrade.ALL_FIELDS)
+        self.assertEqual(differences, ['Service/core-service: resourceVersion changed from "1" to "2"'])
+
     def test_gone_and_new_objects_are_not_differences(self):
         self.assertEqual(self.compare([item('Secret', 'old')], [item('Secret', 'new')]),
                          ([], ['Secret/old'], ['Secret/new']))
 
 
+class NamesMovedKeyTest(unittest.TestCase):
+    def test_messages_of_the_schema_and_of_the_template(self):
+        for output in (SCHEMA_ERROR, 'Error: execution error\n\n  image: moved to core.image\n'):
+            with self.subTest(output=output):
+                self.assertTrue(upgrade.names_moved_key(output))
+
+    def test_other_output(self):
+        for output in ('', 'Error: context deadline exceeded', '  opa: moved to core.opa',
+                       "- at '/image': additional properties not allowed",
+                       'image pull failed\n  other: moved to core.image'):
+            with self.subTest(output=output):
+                self.assertFalse(upgrade.names_moved_key(output))
+
+
 class FlowTest(unittest.TestCase):
-    def run_main(self, after=None, failing=None, workloads='deployment.apps/core\n'):
-        """Run the script against fake tools; `failing` is the helm subcommand that fails."""
+    def run_main(self, after=None, failing=None, workloads='deployment.apps/core\n', refusal=SCHEMA_ERROR,
+                 after_refusal=None, history_after_refusal=None):
+        """Run the script against fake tools.
+
+        `failing` is the helm subcommand that fails; for `upgrade` it is the one with the converted values.
+        Without a `refusal` the chart accepts the old values.
+        """
         self.commands = []
-        snapshots = iter([[service()], [after or service()]])
+        snapshots = iter([[service()], after_refusal or [service()], [after or service()]])
+        histories = iter([INSTALLED, history_after_refusal or INSTALLED])
+
+        def answer(command):
+            """The exit code and the output of a command."""
+            if command[:2] == ['kubectl', 'get'] and command[-1] == 'json':
+                return 0, json.dumps({'items': next(snapshots)})
+            if command[:2] == ['kubectl', 'get'] and command[-1] == 'name':
+                return 0, workloads
+            if command[:2] == ['test-helm', 'history']:
+                return 0, json.dumps(next(histories))
+            if command[:2] == ['test-helm', 'upgrade'] and OLD_VALUES in command:
+                return int(refusal is not None), refusal or ''
+            return int(command[:2] == ['test-helm', failing]), ''
 
         def fake_run(command, **kwargs):
             self.commands.append(command)
-            output = ''
-            if command[:2] == ['kubectl', 'get'] and command[-1] == 'json':
-                output = json.dumps({'items': next(snapshots)})
-            elif command[:2] == ['kubectl', 'get'] and command[-1] == 'name':
-                output = workloads
-            code = int(command[0] == 'test-helm' and command[1] == failing)
+            code, output = answer(command)
             if code and kwargs.get('check'):
                 raise subprocess.CalledProcessError(code, command)
             return subprocess.CompletedProcess(command, code, output)
@@ -92,27 +132,56 @@ class FlowTest(unittest.TestCase):
         return code
 
     def helm_commands(self):
-        return [command for command in self.commands if command[0] == 'test-helm']
+        """The helm commands without those that only read."""
+        return [command for command in self.commands if command[0] == 'test-helm' and command[1] != 'history']
 
     def test_runs_the_helm_commands_in_order(self):
         self.assertEqual(self.run_main(), 0)
         commands = self.helm_commands()
         self.assertEqual([command[1] for command in commands],
-                         ['install', 'dependency', 'upgrade', 'test', 'rollback', 'uninstall'])
+                         ['install', 'dependency', 'upgrade', 'upgrade', 'test', 'rollback', 'uninstall'])
         for command in commands:
             if command[1] != 'dependency':
                 self.assertEqual(command[2], RELEASE)
                 self.assertEqual(command[command.index('-n') + 1], NAMESPACE)
-            if command[1] in ('install', 'upgrade'):
-                self.assertEqual(command[command.index('-f') + 1], str(upgrade.ROOT / 'my-values.yaml'))
         self.assertEqual(commands[0][3:6], [upgrade.RELEASED_CHART, '--version', '2.21.0'])
-        self.assertEqual(sum(command[:3] == ['kubectl', 'rollout', 'status'] for command in self.commands), 3)
+        core_rollouts = [command for command in self.commands
+                         if command[:4] == ['kubectl', 'rollout', 'status', 'deployment.apps/core']]
+        self.assertEqual(len(core_rollouts), 3)
 
     def test_upgrades_from_a_copy_of_the_chart(self):
         self.run_main()
-        _, build, upgraded = self.helm_commands()[:3]
-        self.assertEqual(build[3], upgraded[3])
+        _, build, refused, upgraded = self.helm_commands()[:4]
+        self.assertEqual([refused[3], upgraded[3]], [build[3]] * 2)
         self.assertFalse(Path(build[3]).is_relative_to(upgrade.ROOT))
+
+    def test_only_the_last_upgrade_has_the_converted_values(self):
+        self.run_main()
+        files = [command[command.index('-f') + 1] for command in self.helm_commands() if '-f' in command]
+        self.assertEqual(files[:2], [OLD_VALUES] * 2)
+        self.assertEqual(Path(files[2]).name, 'converted-values.yaml')
+        converter = next(command for command in self.commands if command[0] == sys.executable)
+        self.assertEqual([Path(converter[1]).name, converter[2]], ['migrate-values.py', OLD_VALUES])
+
+    def test_log_shows_the_message_about_the_old_key(self):
+        self.run_main()
+        self.assertIn(SCHEMA_ERROR, self.log)
+
+    def test_old_values_must_be_refused_without_a_change(self):
+        history = [*INSTALLED, {'revision': 2, 'status': 'failed'}]
+        cases = {
+            'accepted': ({'refusal': None}, 'accepted the values file in the old layout'),
+            'other error': ({'refusal': 'Error: timeout'}, 'does not say that image moved to core.image'),
+            'new revision': ({'history_after_refusal': history}, 'changed the history of the release'),
+            'changed object': ({'after_refusal': [service(version='2')]}, 'changed the objects of the release'),
+            'new object': ({'after_refusal': [service(), item('Secret', 'new')]}, 'changed the objects of the release'),
+            'no object left': ({'after_refusal': [item('Secret', 'new')]}, 'No object of the release was compared'),
+        }
+        for name, (options, message) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.run_main(**options), 1)
+                self.assertIn(message, self.log)
+                self.assertEqual([command[1] for command in self.helm_commands()], ['install', 'dependency', 'upgrade'])
 
     def test_difference_fails_before_helm_test(self):
         self.assertEqual(self.run_main(after=service(uid='uid-2')), 1)

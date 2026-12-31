@@ -3,10 +3,10 @@ kind: ConfigMap
 metadata:
   name: messaging-configmap
 data:
-  {{- $externalMessaging := pluck "enabled" .Values.global.messaging.external .Values.messaging.external | compact | first }}
+  {{- $externalMessaging := pluck "enabled" .Values.global.messaging.external .Values.core.messaging.external | compact | first }}
   {{- if $externalMessaging }}
-  messaging.host: {{ pluck "host" .Values.global.messaging.external .Values.messaging.external | compact | first | quote }}
-  messaging.amqp.port: {{ pluck "port" .Values.global.messaging.external.amqp .Values.messaging.external.amqp | compact | first | quote}}
+  messaging.host: {{ pluck "host" .Values.global.messaging.external .Values.core.messaging.external | compact | first | quote }}
+  messaging.amqp.port: {{ pluck "port" .Values.global.messaging.external.amqp .Values.core.messaging.external.amqp | compact | first | quote}}
   {{- else }}
   messaging.host: "messaging-service"
   messaging.amqp.port: {{ .Values.messagingService.service.client.amqp.port | quote }}

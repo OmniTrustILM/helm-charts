@@ -404,7 +404,7 @@ class McpUmbrella(unittest.TestCase):
             return template['metadata'].get('annotations', {})
 
         stateful = mcp_values()
-        stateful['workloadType'] = 'StatefulSet'
+        stateful['core']['workloadType'] = 'StatefulSet'
         for name, values, kind, workload in [('Deployment', mcp_values(), 'Deployment', 'core-deployment'),
                                              ('StatefulSet', stateful, 'StatefulSet', 'core')]:
             with self.subTest(workload=name):
@@ -412,9 +412,9 @@ class McpUmbrella(unittest.TestCase):
         off = mcp_values()
         off['global']['mcp']['enabled'] = False
         unregistered = mcp_values()
-        unregistered['registerInternalKeycloak'] = False
+        unregistered['core']['registerInternalKeycloak'] = False
         for name, values in [('MCP off', off), ('external', mcp_values('external')),
-                             ('registerInternalKeycloak false', unregistered)]:
+                             ('core.registerInternalKeycloak false', unregistered)]:
             with self.subTest(case=name):
                 self.assertNotIn('checksum/mcp-delegate', annotations(values))
 
@@ -464,12 +464,14 @@ class McpUmbrella(unittest.TestCase):
 
     def test_kong_removes_a_custom_client_certificate_header(self):
         values = mcp_values()
-        values['auth'] = {'header': {'certificate': 'x-client-cert'}}
+        values['global']['auth'] = {'header': {'certificate': 'x-client-cert'}}
         self.assertEqual(self.kong_mcp_service(values)['plugins'], [{
             'name': 'request-transformer', 'config': {'remove': {'headers': ['x-client-cert']}}}])
 
     def test_mcp_needs_the_host_name(self):
-        values = mcp_values()
+        # Without the bundled Keycloak, which needs the host name as well.
+        values = mcp_values('external')
+        values['global']['keycloak']['enabled'] = False
         del values['global']['hostName']
         with self.assertRaisesRegex(AssertionError, 'global.hostName'):
             render('ilm', values)

@@ -1,0 +1,61 @@
+# The values that changed their place. This list is the only source: migrate-values.py converts values files with it,
+# and values.schema.json, which is generated from it, and templates/_validate.tpl refuse the old keys. The template also
+# refuses paired values that differ.
+# Every path is written as in `--set`.
+converter: migrate-values.py
+note: https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#core-has-its-own-chart
+
+moved:
+  # Values of Core
+  - {old: image, new: core.image}
+  - {old: replicaCount, new: core.replicaCount}
+  - {old: autoscaling, new: core.autoscaling}
+  - {old: workloadType, new: core.workloadType}
+  - {old: service, new: core.service}
+  - {old: volumes, new: core.volumes}
+  - {old: opa, new: core.opa}
+  - {old: timeQualityMonitor, new: core.timeQualityMonitor}
+  - {old: initContainers, new: core.initContainers}
+  - {old: sidecarContainers, new: core.sidecarContainers}
+  - {old: additionalVolumes, new: core.additionalVolumes}
+  - {old: additionalVolumeMounts, new: core.additionalVolumeMounts}
+  - {old: additionalPorts, new: core.additionalPorts}
+  - {old: additionalEnv, new: core.additionalEnv}
+  - {old: logging, new: core.logging}
+  - {old: platformInstanceId, new: core.platformInstanceId}
+  - {old: javaOpts, new: core.javaOpts}
+  - {old: serviceAccount, new: core.serviceAccount}
+  - {old: podLabels, new: core.podLabels}
+  - {old: podAnnotations, new: core.podAnnotations}
+  - {old: podSecurityContext, new: core.podSecurityContext}
+  - {old: database, new: core.database}
+  - {old: registerInternalKeycloak, new: core.registerInternalKeycloak}
+  - {old: clustering, new: core.clustering}
+  - {old: curl, new: core.curl}
+  - {old: messaging, new: core.messaging}
+  - {old: trusted, new: core.trusted}
+  - {old: registerAdmin, new: core.registerAdmin}
+  # Values that more than one chart reads
+  - {old: auth.header.certificate, new: global.auth.header.certificate}
+  - {old: provisioningRabbitMq.enabled, new: global.provisioning.rabbitMq.enabled}
+
+removed:
+  - {old: httpProxy, reason: no template read it; the proxy is set with global.httpProxy}
+  - {old: httpsProxy, reason: no template read it; the proxy is set with global.httpsProxy}
+  - {old: noProxy, reason: no template read it; the proxy is set with global.noProxy}
+  - {old: nodeSelector, reason: no template read it}
+  - {old: tolerations, reason: no template read it}
+  - {old: affinity, reason: no template read it}
+  - {old: utilsService, reason: Utils Service is no longer part of ILM}
+  - {old: ilm-lib, reason: the library chart is chart-lib now}
+
+# Values that two charts hold and that must be equal: a subchart cannot read the values of another chart.
+paired:
+  - {value: nameOverride, copy: core.nameOverride}
+  - {value: fullnameOverride, copy: core.fullnameOverride}
+  - {value: authService.service.port, copy: core.platform.authService.port}
+  - {value: authOpaPolicies.service.port, copy: core.platform.authOpaPolicies.port}
+  - {value: schedulerService.service.port, copy: core.platform.schedulerService.port}
+  - {value: provisioningRabbitMq.service.port, copy: core.platform.provisioningRabbitMq.port}
+  - {value: keycloakInternal.service.port, copy: core.platform.keycloakInternal.port}
+  - {value: provisioningRabbitMq.bootstrap.security.enabled, copy: core.platform.provisioningRabbitMq.securityEnabled}

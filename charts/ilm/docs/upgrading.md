@@ -20,7 +20,7 @@ Upgrading Helm chart is done by running the `helm upgrade` command. The command 
 
 ## Moving credentials to existing Secrets
 
-Before selecting an `existingSecret` option, create the complete credential bundle in the release namespace under a new name that differs from the chart-managed Secret. For example, Core's `database.existingSecret` must not be `core-secret`, and the shared `global.messaging.existingSecret` must not be `messaging-secret`. The same rule applies to each component's generated Secret name and to standalone messaging bundles.
+Before selecting an `existingSecret` option, create the complete credential bundle in the release namespace under a new name that differs from the chart-managed Secret. For example, Core's `core.database.existingSecret` must not be `core-secret`, and the shared `global.messaging.existingSecret` must not be `messaging-secret`. The same rule applies to each component's generated Secret name and to standalone messaging bundles.
 
 Then update the corresponding references and upgrade using the selected fixed chart version. Selecting an external reference removes the generated credential Secret from the chart. Helm can delete that previously managed resource during upgrade, so pointing the reference back to its old name would leave the workload without credentials. Charts reject these name collisions; an existing Secret is not a request to retain the previous chart-managed resource.
 
@@ -37,17 +37,146 @@ The script needs Python 3.10 or later with `requests`. It asks for the Keycloak 
 
 `enable` changes nothing and stops with an error when it finds a secret rotation in progress on `ilm-mcp`, which updating the client would clear, or an MCP client scope assigned with the wrong type. Finish or remove the rotation, or change the scope's assigned type in the admin console, then run `enable` again.
 
-Core restarts by itself when managed MCP is switched on or off, and registers the bundled provider again, with or without `ilm-mcp` as its allowed delegate. That registration replaces the whole configuration of the `internal` provider at every Core start, so delegates or other settings added to it by hand are lost. An installation that manages the provider itself sets `registerInternalKeycloak: false`, and Core then never registers it: add `ilm-mcp` to the provider's `allowedDelegates` yourself, with `delegateClaim` set to `client_id`, and remove it again, keeping any other delegates, when MCP is turned off or switched to `external` mode.
+Core restarts by itself when managed MCP is switched on or off, and registers the bundled provider again, with or without `ilm-mcp` as its allowed delegate. That registration replaces the whole configuration of the `internal` provider at every Core start, so delegates or other settings added to it by hand are lost. An installation that manages the provider itself sets `core.registerInternalKeycloak: false`, and Core then never registers it: add `ilm-mcp` to the provider's `allowedDelegates` yourself, with `delegateClaim` set to `client_id`, and remove it again, keeping any other delegates, when MCP is turned off or switched to `external` mode.
 
 :::warning[Keycloak without the cimd feature]
 A realm that holds the `mcp-cimd` client profile or policy fails every sign-in with HTTP 500 while Keycloak lacks the `cimd` feature, ILM's own sign-in included. Before moving the bundled Keycloak to an image without `cimd`, run `mcp_realm.py cleanup`, or set `global.mcp.cimd.enabled: false` and run `mcp_realm.py enable --no-cimd`.
 :::
 
-Kong's MCP route removes the client certificate header named in `auth.header.certificate`. Kong applies a changed name only at its next restart. Set the name as `global.auth.header.certificate`, which the gateway sees, and Kong restarts by itself. A name set only as `auth.header.certificate` is not visible to its pod: restart `api-gateway-deployment` after changing it.
+Kong's MCP route removes the client certificate header named in `global.auth.header.certificate`, by default `ssl-client-cert`. Kong restarts by itself when you change the name.
 
 ## To 2.22.0
 
 The library chart `ilm-lib` is replaced by `chart-lib`, and its helpers are renamed from `ilm-lib.*` to `chart-lib.*`. If templates in your values call these helpers, for example in `additionalEnv` or `initContainers`, rename the calls. The arguments and the output are unchanged.
+
+### Core has its own chart
+
+Core is now a chart of its own, `core`, which the ILM chart installs as a dependency. Its values moved from the top level to the key `core`. This applies to you if you set any key of the table below, in a values file, with `--set` or in a GitOps tool.
+
+With an old key, `helm upgrade` stops before it changes anything, and the error names every old key with its new place:
+
+```text
+- at '/image': value must be 'moved to core.image, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#core-has-its-own-chart'
+```
+
+The names of the Kubernetes objects and their selectors stay the same.
+
+#### Moved and removed values
+
+| Old key | New key |
+|---------|---------|
+| `image`, `replicaCount`, `autoscaling`, `workloadType`, `service`, `volumes` | The same key under `core`, for example `core.image` |
+| `database`, `messaging`, `trusted`, `registerAdmin`, `registerInternalKeycloak`, `clustering` | The same key under `core` |
+| `logging`, `javaOpts`, `platformInstanceId`, `opa`, `curl`, `timeQualityMonitor` | The same key under `core` |
+| `initContainers`, `sidecarContainers`, `additionalVolumes`, `additionalVolumeMounts`, `additionalPorts`, `additionalEnv` | The same key under `core` |
+| `serviceAccount`, `podLabels`, `podAnnotations`, `podSecurityContext` | The same key under `core` |
+| `auth.header.certificate` | `global.auth.header.certificate` |
+| `provisioningRabbitMq.enabled` | `global.provisioning.rabbitMq.enabled` |
+| `httpProxy`, `httpsProxy`, `noProxy` | Removed, they had no effect. Set the proxy with `global.httpProxy`, `global.httpsProxy` and `global.noProxy`, as before |
+| `nodeSelector`, `tolerations`, `affinity` | Removed, they had no effect |
+| `utilsService` | Removed, see [Utils Service is removed](#utils-service-is-removed) |
+| `ilm-lib` | Removed, the library chart is `chart-lib` now |
+| `nameOverride` | Stays. Set `core.nameOverride` to the same value |
+| `fullnameOverride` | Stays. Set `core.fullnameOverride` to the same value |
+| `authService.service.port` | Stays. Set `core.platform.authService.port` to the same value |
+| `authOpaPolicies.service.port` | Stays. Set `core.platform.authOpaPolicies.port` to the same value |
+| `schedulerService.service.port` | Stays. Set `core.platform.schedulerService.port` to the same value |
+| `provisioningRabbitMq.service.port` | Stays. Set `core.platform.provisioningRabbitMq.port` to the same value |
+| `keycloakInternal.service.port` | Stays. Set `core.platform.keycloakInternal.port` to the same value |
+| `provisioningRabbitMq.bootstrap.security.enabled` | Stays. Set `core.platform.provisioningRabbitMq.securityEnabled` to the same value |
+
+The keys that stay have to be set in two places only if you change their default. The chart stops with an error when the two values differ.
+
+The chart also refuses these settings now:
+
+- **Unknown keys at the top level**, such as a misspelled key or the key of a chart that ILM does not contain. If you keep YAML anchors in a top-level key of their own, start its name with `x-`, for example `x-images`.
+- **`global.keycloak.enabled: true` with an empty `global.hostName`.** Keycloak and Core do not read the top-level `hostName`.
+
+#### Convert your values
+
+The chart contains a converter. It needs Python 3.9 or later with the package `ruamel.yaml`:
+
+```bash
+pip install ruamel.yaml
+helm pull oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.22.0 --untar
+python3 ilm/migrate-values.py old.yaml > new.yaml
+```
+
+Convert every file that you pass with `-f`. The converter keeps the order of the keys and your comments. Only the comments of a key that it drops, and a comment behind a key that it rewrites or that becomes empty, such as `core: {} # comment`, are lost. It prints what it moved, copied and dropped, and a warning for each value that you have to check by hand, see [Templates in values](#templates-in-values). When a file has a value at the old and at the new place, the one at the new place stays. If that one is empty (`""`, `{}` or null), the old value replaces it. Two maps are merged key by key.
+
+If you pass several files, also check them together, because a key can move to a place that another file already sets, and then the last file wins. For example, the base file sets `global.auth.header.certificate` and the overlay sets `auth.header.certificate`: before, the `global` value of the base file won, and after the conversion the value of the overlay wins.
+
+To list the old keys of a file without converting it, use `--check`. The exit code is 1 when the file needs a change:
+
+```bash
+python3 ilm/migrate-values.py --check old.yaml
+```
+
+The converter stops with an error when it has to take a key out of a map, or add one to it, and the map contains a merge key (`<<`) or is used in more than one place through a YAML anchor. It also stops when moving a key would put an anchor after its alias. Write the value out, or define the anchor at the top of the file, and run it again. Maps that move as a whole can contain anchors, aliases and merge keys.
+
+Names in `--set` arguments, in Argo CD parameters and in the annotations of Argo CD Image Updater are not in a values file. Ask for their new names with `--paths`:
+
+```bash
+python3 ilm/migrate-values.py --paths image.tag,auth.header.certificate
+```
+
+```text
+image.tag -> core.image.tag
+auth.header.certificate -> global.auth.header.certificate
+```
+
+With a GitOps tool, change the chart version, the values, the parameters and the annotations together. A parameter that still has an old name, also one that exists only in the live application, stops the sync, and nothing is applied.
+
+Pass the converted file with `-f`. Do not use `--reuse-values` or `--reset-then-reuse-values`: both bring back the values of the installed release with their old keys, and the upgrade stops.
+
+#### Check the result
+
+Render the chart with the converted file. The command fails when an old key is left:
+
+```bash
+helm template <release> oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.22.0 \
+  --namespace <namespace> -f new.yaml > /dev/null
+```
+
+If you have the [helm-diff](https://github.com/databus23/helm-diff) plugin, compare with the installed release:
+
+```bash
+helm diff upgrade <release> oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.22.0 \
+  --namespace <namespace> -f new.yaml
+```
+
+The move itself changes only the labels `helm.sh/chart` and `app.kubernetes.io/version` of Core's objects and the `checksum/` annotations of the pods. The other changes in the output come from the new versions in this release. If a setting of yours, for example an image tag or the database host, goes back to a default, a key is not at its new place.
+
+#### Restarts
+
+- Core restarts once during the upgrade.
+- Kong restarts once if you had set `auth.header.certificate` and its configuration contains the name of the header. This is so with `global.mcp.enabled: true` or `apiGateway.logging.request: true`. With `global.config.enabled: false`, the configuration contained `ssl-client-cert` instead of your header, because the gateway did not read the old key. It contains your header after the upgrade, so the request log leaves out that header and no longer `ssl-client-cert`.
+- Core no longer restarts by itself when you change credentials of the bundled broker under `messagingService.messaging`, for example `corePassword`. Set them under `global.messaging` instead, or restart Core after the change:
+
+  ```bash
+  kubectl -n <namespace> rollout restart deployment/core-deployment
+  ```
+
+  With `core.workloadType: StatefulSet`, restart `statefulset/core`.
+
+#### Pull secrets
+
+`kubectl.image.pullSecrets` no longer applies to Core's pod. If Core's images need that secret, add it to `core.image.pullSecrets` or `global.image.pullSecrets`.
+
+#### Templates in values
+
+Core's chart renders template text in the values under `core`, and in `global` values such as `global.additionalEnv` for Core's pod. Such a template now sees only the values of Core's chart and `global`:
+
+- `{{ .Values.hostName }}` is empty. Use `{{ .Values.global.hostName }}`, or write the value out.
+- A reference to a value of another chart, such as `{{ .Values.authService.service.port }}`, stops the upgrade with an error. Write the value out.
+- A reference to a value of Core, such as `{{ .Values.image.tag }}`, stays as it is.
+- `core.curl.image.command` and `core.curl.image.args` are also used by the job that registers the connectors, which sees the values of the ILM chart: `{{ .Values.service.port }}` stops the upgrade there with an error. Use only references that work in both charts, such as `{{ .Values.global.hostName }}`, or write the value out.
+
+In other values, for example `ingress.annotations`, a template that reads a moved key needs the new path: `{{ .Values.core.image.tag }}`.
+
+#### Go back
+
+Back up the database before the upgrade. `helm rollback` returns to the previous chart version and its values, but it does not undo database migrations. If the new Core has already changed the database, restore the backup too. After a rollback, use the old chart version with the old values file, because the old chart does not read the new keys.
 
 ### New connector versions
 
@@ -111,7 +240,7 @@ ILM no longer needs Utils Service. The previews of uploaded files and the ASN.1 
 In the user form and in **Finalize issue**, you see the preview of an uploaded certificate only with the permission to create certificates or to import keys. Without it, the upload still works, but there is no preview.
 
 - The upgrade removes the Deployment and the Service of Utils Service, also when `global.utils.enabled` is `true`.
-- The values `global.utils` and `utilsService` have no effect. You can remove them from your values.
+- Remove the key `utilsService` from your values, because the chart refuses it. `global.utils` has no effect, and you can remove it too.
 - The `/utils` route of the gateway is gone.
 - The platform setting `utilsServiceUrl` is removed, and its stored value is deleted.
 

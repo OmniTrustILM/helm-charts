@@ -22,7 +22,7 @@ If you are using internal CA for Ingress and Administrator certificate, you also
 > cert-manager is only required to use certificates issued by internally generated CA:
 > - `ingress.certificate.source=internal` for internally generated Ingress certificate
 > - `ingress.certificate.source=letsEncrypt` for Ingress Let’s Encrypt issued certificate
-> - `registerAdmin.source=generated` for internally generated certificate for first administrator
+> - `core.registerAdmin.source=generated` for internally generated certificate for first administrator
 
 ## Using this Chart
 
@@ -41,6 +41,10 @@ Copy the default `values.yaml` from the ILM Helm chart and modify the values acc
 ```bash
 helm show values oci://hub.omnitrustregistry.com/ilm-helm/ilm > ilm-values.yaml
 ```
+The defaults of Core are in its own chart, and you set its values under the key `core`. To see them, run:
+```bash
+helm show values oci://hub.omnitrustregistry.com/ilm-helm/core
+```
 Now edit the `ilm-values.yaml` according to your desired stated, see [Configurable parameters](./configurable-parameters.md) for more information.
 
 **Prepare list of trusted CA certificates**
@@ -50,7 +54,7 @@ Create new file called `trusted-certificates.pem` and add to the file PEM certif
 The list of trusted certificates is need for the installation of the ILM using Helm chart.
 
 > **Note**
-> Trusted certificates can be defined globally for the ILM chart and all of its sub-charts, or it can be applied only for specific sub-chart, see [global parameters](./configurable-parameters.md#global-parameters). For global, set `global.trusted.certificates`, otherwise set `trusted.certificates`.
+> Trusted certificates can be defined globally for the ILM chart and all of its sub-charts, or it can be applied only for specific sub-chart, see [global parameters](./configurable-parameters.md#global-parameters). For global, set `global.trusted.certificates`, otherwise set `core.trusted.certificates` for Core and `trusted.certificates` under the key of the sub-chart.
 
 **Install ILM**
 
@@ -92,7 +96,7 @@ ILM supports High Availability (HA) deployments by running multiple replicas of 
 
 Per-instance AMQP queues handle response distribution across replicas — no additional caching infrastructure is required.
 
-If you need stable per-pod identities for proxy queue provisioning, set `workloadType=StatefulSet`. The default `Deployment` mode remains suitable for the existing single-workload behavior.
+If you need stable per-pod identities for proxy queue provisioning, set `core.workloadType=StatefulSet`. The default `Deployment` mode remains suitable for the existing single-workload behavior.
 
 ## Persistence
 

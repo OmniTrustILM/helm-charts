@@ -34,7 +34,7 @@ def everything_on_values():
     values = test_mcp.mcp_values()
     values['global']['messaging']['remoteAccess'] = True
     values['apiGateway'] = {'cors': {'enabled': True}, 'logging': {'request': True}}
-    values['auth'] = {'header': {'certificate': 'x-client-cert'}}
+    values['global']['auth'] = {'header': {'certificate': 'x-client-cert'}}
     return values
 
 
@@ -102,9 +102,9 @@ class ESTRouteTest(unittest.TestCase):
             with self.subTest(header=header):
                 values = everything_on_values()
                 if header:
-                    values['auth']['header']['certificate'] = header
+                    values['global']['auth']['header']['certificate'] = header
                 else:
-                    del values['auth']
+                    del values['global']['auth']
                 config = kong_config(render('ilm', values))
                 file_log = next(plugin for plugin in config['plugins'] if plugin['name'] == 'file-log')
                 self.assertEqual(file_log['config']['custom_fields_by_lua'], header_redaction(expected))

@@ -38,8 +38,10 @@ def render_with_secrets(setup, secrets, *, upgrade):
             (chart / 'templates' / Path(name).name).write_text(source)
         inputs = chart / 'test-values.yaml'
         inputs.write_text(yaml.safe_dump(setup))
+        core_defaults = chart / 'core-values.yaml'
+        core_defaults.write_text(yaml.safe_dump({'core': yaml.safe_load((chart_path('core') / 'values.yaml').read_text())}))
         command = [HELM, 'template', 'czertainly-develop', str(chart), '--namespace', 'czertainly-develop',
-                   '-f', str(ROOT / 'charts' / 'ilm' / 'values.yaml'), '-f', str(inputs)]
+                   '-f', str(ROOT / 'charts' / 'ilm' / 'values.yaml'), '-f', str(core_defaults), '-f', str(inputs)]
         result = subprocess.run(command + (['--is-upgrade'] if upgrade else []), capture_output=True, text=True)
     if result.returncode:
         raise AssertionError(result.stderr)
@@ -61,9 +63,8 @@ def hook_script(objects):
 
 def values(source='generated', enabled=True, workload='Deployment'):
     result = synthetic_values('ilm')
-    result['registerAdmin'] = {'enabled': enabled, 'source': source}
-    result['workloadType'] = workload
-    result['trusted'] = {'certificates': TRUSTED}
+    result['core'] = {'registerAdmin': {'enabled': enabled, 'source': source}, 'workloadType': workload,
+                      'trusted': {'certificates': TRUSTED}}
     return result
 
 
@@ -82,7 +83,7 @@ class RegisterAdminTest(unittest.TestCase):
 
     def test_core_account_has_no_role(self):
         for setup in (values(), values(source='external'), values(enabled=False)):
-            with self.subTest(registerAdmin=setup['registerAdmin']):
+            with self.subTest(registerAdmin=setup['core']['registerAdmin']):
                 objects = render('ilm', setup)
                 core = object_by_name(objects, 'Deployment', 'core-deployment')
                 account = core['spec']['template']['spec']['serviceAccountName']
@@ -93,7 +94,7 @@ class RegisterAdminTest(unittest.TestCase):
 
     def test_no_rights_without_the_hook(self):
         for setup in (values(source='external'), values(enabled=False)):
-            with self.subTest(registerAdmin=setup['registerAdmin']):
+            with self.subTest(registerAdmin=setup['core']['registerAdmin']):
                 objects = render('ilm', setup)
                 self.assertNotIn('ilm-role', named(objects, 'Role'))
                 self.assertNotIn('ilm-role-binding', named(objects, 'RoleBinding'))

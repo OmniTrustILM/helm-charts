@@ -38,7 +38,7 @@ WORKLOAD_IDENTITY = {'name': 'BROKER_AZURE_CREDENTIAL_TYPE', 'value': 'workload-
 
 def entra_monitor_values(**additional_env):
     values = entra_values()
-    values['timeQualityMonitor'] = {'enabled': True,
+    values['core']['timeQualityMonitor'] = {'enabled': True,
                                     'additionalEnv': additional_env or {'variables': [WORKLOAD_IDENTITY]}}
     return values
 
@@ -148,7 +148,7 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_core_additional_env_wins_over_rendered_url(self):
         values = external_values(brokerType='servicebus')
-        values['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': 'amqps://other:5671'}]}
+        values['core']['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': 'amqps://other:5671'}]}
         objects = render('ilm', values)
         self.assert_service_bus_env(container_env(objects, 'core'), url='amqps://other:5671')
         self.assert_service_bus_env(container_env(objects, 'scheduler-service'))
@@ -158,7 +158,7 @@ class ServiceBusMessaging(unittest.TestCase):
         custom = 'failover:(amqps://ns.servicebus.windows.net:5671)?failover.maxReconnectAttempts=20'
         values = entra_values()
         values['global']['additionalEnv'] = {'variables': [{'name': 'BROKER_URL', 'value': custom}]}
-        values['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID', 'value': 'core'}]}
+        values['core']['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID', 'value': 'core'}]}
         values['schedulerService'] = {'additionalEnv': {'variables': [{'name': 'BROKER_AZURE_CLIENT_ID',
                                                                        'value': 'scheduler'}]}}
         objects = render('ilm', values)
@@ -170,12 +170,12 @@ class ServiceBusMessaging(unittest.TestCase):
     def test_service_bus_reaches_the_time_quality_monitor(self):
         # A failover URL is for Core's Java client; the monitor's client takes the plain one.
         sas = external_values(brokerType='servicebus')
-        sas['timeQualityMonitor'] = {'enabled': True}
+        sas['core']['timeQualityMonitor'] = {'enabled': True}
         for values in (sas, entra_monitor_values()):
             values['global']['additionalEnv'] = {'variables': [
                 {'name': 'BROKER_URL', 'value': 'failover:(amqps://other:5671)'},
                 {'name': 'OTEL_SDK_DISABLED', 'value': 'true'}]}
-            values['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_TENANT_ID', 'value': 'core'}]}
+            values['core']['additionalEnv'] = {'variables': [{'name': 'BROKER_AZURE_TENANT_ID', 'value': 'core'}]}
             env = monitor_env(render('ilm', values))
             self.assert_service_bus_env(env)
             self.assertNotIn('OTEL_SDK_DISABLED', env, 'global.additionalEnv does not reach the sidecar')
@@ -183,7 +183,7 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_time_quality_monitor_keeps_its_credentials_with_sas(self):
         values = external_values(brokerType='servicebus')
-        values['timeQualityMonitor'] = {'enabled': True}
+        values['core']['timeQualityMonitor'] = {'enabled': True}
         objects = render('ilm', values)
         self.assertEqual(monitor_env(objects)['BROKER_USERNAME']['valueFrom']['secretKeyRef']['key'], MONITOR_KEYS[0])
         secret = object_by_name(objects, 'Secret', 'messaging-secret')
@@ -215,7 +215,7 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_entra_id_time_quality_monitor_requires_its_own_settings(self):
         values = entra_values()
-        values['timeQualityMonitor'] = {'enabled': True}
+        values['core']['timeQualityMonitor'] = {'enabled': True}
         with self.assertRaisesRegex(AssertionError, 'timeQualityMonitor.additionalEnv must give the time-quality monitor'):
             render('ilm', values)
         container = monitor_container(render('ilm', entra_monitor_values(secrets=['monitor-entra-id'])))
@@ -223,7 +223,7 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_time_quality_monitor_additional_env_wins_once(self):
         values = external_values(brokerType='servicebus')
-        values['timeQualityMonitor'] = {'enabled': True, 'additionalEnv': {
+        values['core']['timeQualityMonitor'] = {'enabled': True, 'additionalEnv': {
             'variables': [{'name': '{{ printf "BROKER_%s" "URL" }}', 'value': 'amqps://other:5671'},
                           {'name': 'LOG_LEVEL', 'value': 'DEBUG'}],
             'configMaps': ['monitor-settings'], 'secrets': ['monitor-secrets']}}
@@ -238,7 +238,7 @@ class ServiceBusMessaging(unittest.TestCase):
         values = external_values(brokerType='servicebus')
         names = ('LISTEN_PORT', 'LOG_LEVEL', 'BROKER_HOST', 'BROKER_PORT', 'BROKER_USERNAME', 'BROKER_PASSWORD',
                  'BROKER_VIRTUAL_HOST', 'BROKER_TYPE', 'BROKER_URL')
-        values['timeQualityMonitor'] = {'enabled': True, 'additionalEnv': {
+        values['core']['timeQualityMonitor'] = {'enabled': True, 'additionalEnv': {
             'variables': [{'name': name, 'value': 'custom'} for name in names]}}
         env = monitor_env(render('ilm', values))
         self.assertEqual(sorted(env), sorted(names))
@@ -246,7 +246,7 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_rabbitmq_leaves_the_time_quality_monitor_unchanged(self):
         values = external_values()
-        values['timeQualityMonitor'] = {'enabled': True}
+        values['core']['timeQualityMonitor'] = {'enabled': True}
         env = monitor_env(render('ilm', values))
         for name in SERVICE_BUS_ENV:
             self.assertNotIn(name, env)
@@ -261,8 +261,9 @@ class ServiceBusMessaging(unittest.TestCase):
 
     def test_bundled_provisioning_requires_rabbitmq(self):
         values = external_values(brokerType='servicebus')
-        values['provisioningRabbitMq'] = {'enabled': True}
-        with self.assertRaisesRegex(AssertionError, 'provisioningRabbitMq'):
+        values['global']['provisioning'] = {'rabbitMq': {'enabled': True}}
+        with self.assertRaisesRegex(AssertionError, 'global.provisioning.rabbitMq.enabled .*'
+                                                    'global.messaging.external.brokerType is servicebus'):
             render('ilm', values)
 
     def test_service_bus_settings_require_external_messaging(self):
@@ -289,8 +290,8 @@ class ServiceBusMessaging(unittest.TestCase):
         for key, value in (('brokerType', 'servicebus'), ('authentication', 'entraId')):
             with self.subTest(key=key):
                 values = external_values()
-                values['messaging'] = {'external': {key: value}}
-                with self.assertRaisesRegex(AssertionError, f'instead of messaging.external.{key}'):
+                values['core']['messaging'] = {'external': {key: value}}
+                with self.assertRaisesRegex(AssertionError, f'instead of core.messaging.external.{key}'):
                     render('ilm', values)
 
     def test_umbrella_reads_the_service_bus_endpoint_from_global_only(self):
@@ -298,7 +299,7 @@ class ServiceBusMessaging(unittest.TestCase):
         for key in ('host', 'port'):
             with self.subTest(key=key):
                 values = external_values(brokerType='servicebus')
-                values['messaging'] = {'external': {'host': HOST, 'amqp': {'port': '5671'}}}
+                values['core']['messaging'] = {'external': {'host': HOST, 'amqp': {'port': '5671'}}}
                 # The scheduler gets its own endpoint so that only Core's check can fail.
                 values['schedulerService'] = {'messaging': {'external': {'host': 'other.servicebus.windows.net',
                                                                          'amqp': {'port': 5671}}}}
@@ -326,7 +327,7 @@ class ServiceBusMessaging(unittest.TestCase):
                 values = external_values(brokerType='servicebus', authentication='entraId')
                 values['global']['messaging']['external']['enabled'] = False
                 if component == 'core':
-                    values['messaging'] = local
+                    values['core']['messaging'] = local
                 else:
                     values['schedulerService'] = {'messaging': local}
                 with self.assertRaisesRegex(AssertionError, 'requires global.messaging.external.enabled: true'):

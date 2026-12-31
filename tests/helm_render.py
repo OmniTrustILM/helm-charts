@@ -59,9 +59,24 @@ def synthetic_values(chart):
         values['emailNotificationProvider']['smtp'] = values.pop('smtp')
         values['otpkiConnector']['otpki'] = values.pop('otpki')
         values['messagingService'] = {'messaging': values.pop('messaging')}
-        values['provisioningRabbitMq'] = {'enabled': False}
-        values['registerAdmin'] = {'enabled': False}
+        values['global']['hostName'] = 'ilm.example.invalid'
+        values['core'] = {'registerAdmin': {'enabled': False}}
     return values
+
+
+def _has_commit(commit):
+    return subprocess.run(['git', 'cat-file', '-e', f'{commit}^{{commit}}'], cwd=ROOT, capture_output=True).returncode == 0
+
+
+def _extract_charts(commit, destination):
+    """Unpack the charts folder of a commit. A shallow clone may lack the commit, so it is fetched once."""
+    if not _has_commit(commit):
+        subprocess.run(['git', 'fetch', '--depth', '1', 'origin', commit], cwd=ROOT, capture_output=True)
+        if not _has_commit(commit):
+            raise AssertionError(f'The commit {commit} is not in this clone; fetch it with: git fetch origin {commit}')
+    data = subprocess.check_output(['git', 'archive', commit, 'charts'], cwd=ROOT)
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        archive.extractall(destination, filter='data')
 
 
 @lru_cache(maxsize=2)
@@ -72,9 +87,7 @@ def _tree(baseline):
     if baseline:
         if not BASELINE:
             raise AssertionError('Set ILM_COMPATIBILITY_BASELINE for release equivalence checks')
-        data = subprocess.check_output(['git', 'archive', BASELINE, 'charts'], cwd=ROOT)
-        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-            archive.extractall(destination, filter='data')
+        _extract_charts(BASELINE, destination)
     else:
         shutil.copytree(ROOT / 'charts', destination / 'charts',
                         ignore=shutil.ignore_patterns('*.tgz'))
@@ -168,13 +181,13 @@ def _build(chart, baseline):
     return path
 
 
-def _render_path(path, values):
+def _render_path(path, values, options=()):
     with tempfile.TemporaryDirectory(prefix='ilm-synthetic-values-') as tmp:
         inputs = Path(tmp) / 'values.yaml'
         inputs.write_text(yaml.safe_dump(values))
         result = subprocess.run([HELM, 'template', 'czertainly-develop', str(path),
                                  '--namespace', 'czertainly-develop', '--kube-version', '1.30.14',
-                                 '-f', str(inputs)], capture_output=True, text=True)
+                                 '-f', str(inputs), *options], capture_output=True, text=True)
     if result.returncode:
         raise AssertionError(result.stderr)
     return [obj for obj in yaml.safe_load_all(result.stdout) if obj]
@@ -185,8 +198,52 @@ def chart_path(chart):
     return _build(chart, False)
 
 
-def render(chart, values, *, baseline=False):
-    return _render_path(_build(chart, baseline), values)
+@lru_cache(maxsize=None)
+def commit_charts(commit):
+    """The charts folder of a commit, without the dependencies of the charts."""
+    tmp = tempfile.TemporaryDirectory(prefix='ilm-commit-charts-')
+    atexit.register(tmp.cleanup)
+    _extract_charts(commit, tmp.name)
+    return Path(tmp.name) / 'charts'
+
+
+@lru_cache(maxsize=None)
+def _build_commit(commit):
+    """The ILM chart of a commit with the versions and the dependencies of the tree.
+
+    Only a difference of the templates and the values is left then, not one of a version.
+    """
+    tree = chart_path('ilm')
+    current = yaml.safe_load((tree / 'Chart.yaml').read_text())
+    versions = {dependency['name']: dependency['version'] for dependency in current['dependencies']}
+    tmp = tempfile.TemporaryDirectory(prefix='ilm-commit-chart-')
+    atexit.register(tmp.cleanup)
+    path = Path(tmp.name) / 'ilm'
+    shutil.copytree(commit_charts(commit) / 'ilm', path)
+    metadata = yaml.safe_load((path / 'Chart.yaml').read_text())
+    metadata.update(version=current['version'], appVersion=current['appVersion'])
+    for dependency in metadata['dependencies']:
+        dependency['version'] = versions[dependency['name']]
+        shutil.copytree(tree / 'charts' / dependency['name'], path / 'charts' / dependency['name'])
+    (path / 'Chart.yaml').write_text(yaml.safe_dump(metadata, sort_keys=False))
+    return path
+
+
+def render_commit(commit, values):
+    """Render the ILM chart of a commit with the versions and the dependencies of the tree."""
+    return _render_path(_build_commit(commit), values)
+
+
+def render(chart, values, *, baseline=False, skip_schema=False):
+    """Render a chart; with skip_schema the values reach the templates without the check against the schemas."""
+    return _render_path(_build(chart, baseline), values, ('--skip-schema-validation',) if skip_schema else ())
+
+
+def lint(chart, values_file):
+    """Run `helm lint` with a values file and return whether it passed and what it printed."""
+    result = subprocess.run([HELM, 'lint', str(chart_path(chart)), '-f', str(values_file)],
+                            capture_output=True, text=True)
+    return result.returncode == 0, result.stdout + result.stderr
 
 
 def render_public_archive(values):

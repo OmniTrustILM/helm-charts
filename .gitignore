@@ -42,6 +42,10 @@ build/
 **/dummy/*
 *-develop.sh
 
+# Coverage of the tests
+.coverage
+coverage.xml
+
 # For local testing purposes
 /for-testing/
 # Claude Code

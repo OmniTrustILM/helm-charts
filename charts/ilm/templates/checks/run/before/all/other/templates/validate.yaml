@@ -1,0 +1,4 @@
+{{- /* Helm renders the template with the deepest path first, so these messages come before an error of any other template. */ -}}
+{{- include "ilm.validate.movedKeys" . -}}
+{{- include "ilm.validate.pairedKeys" . -}}
+{{- include "ilm.validate.platform" . -}}

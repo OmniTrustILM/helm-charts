@@ -462,6 +462,8 @@ class CommandLineTest(ConverterTest):
         cases = {
             'image: [': 'while parsing',
             '- image\n': 'does not hold a map',
+            # The line that ends the document cannot be a part of a text.
+            'core: "a\n...\nb"\nimage: {}\n': 'found unexpected document separator',
             'core: text\nimage: {}\n': 'core is not a map',
             'x-on: &on\n  enabled: true\nprovisioningRabbitMq:\n  <<: *on\n': 'comes from a YAML anchor',
             'x-on: &on\n  enabled: true\nprovisioningRabbitMq: *on\n': 'comes from a YAML anchor',

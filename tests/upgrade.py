@@ -1,7 +1,7 @@
 """Upgrade a running release from the published chart to the chart of the tree and check that its objects survive.
 
 The chart of the tree must refuse the values of the published chart without a change to the release, and take them once
-they are converted.
+they are converted. It must also refuse each variant of the converted values that has one setting it no longer takes.
 """
 import argparse
 import json
@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 RELEASED_CHART = 'oci://hub.omnitrustregistry.com/ilm-helm/ilm'
 KINDS = ('deployments,statefulsets,daemonsets,services,configmaps,secrets,serviceaccounts,roles,rolebindings,'
@@ -21,6 +23,12 @@ IDENTITY_FIELDS = ('uid', 'selector', 'clusterIP')
 ALL_FIELDS = (*IDENTITY_FIELDS, 'resourceVersion')
 SELECTOR_KINDS = ('Deployment', 'StatefulSet', 'DaemonSet', 'Service')
 LAST_EVENTS = 40
+# The key image with its new place in an error, in the form of the schema or of the template check
+OLD_LAYOUT_ERROR = r'\bimage\b.*\bmoved to core\.image\b'
+# Settings that the converted values must not have, each with what the error must say
+REFUSED_SETTINGS = (
+    ('apiGateway.autoscaling.minReplicas', 2, r'\bapiGateway[./]autoscaling[./]minReplicas\b.*\bremoved, '),
+)
 
 
 class UpgradeError(Exception):
@@ -52,11 +60,6 @@ def compare(before, after, fields=IDENTITY_FIELDS):
         for key in sorted(before.keys() & after.keys())
         for field, value in before[key].items() if field in fields and after[key][field] != value]
     return differences, sorted(before.keys() - after.keys()), sorted(after.keys() - before.keys())
-
-
-def names_moved_key(output):
-    """Whether a line names the old key image with its new place, in the form of the schema or of the template check."""
-    return re.search(r'\bimage\b.*\bmoved to core\.image\b', output) is not None
 
 
 def log(message):
@@ -112,6 +115,19 @@ def convert_values(args, chart, directory):
     return converted
 
 
+def change_values(values, path, value, directory):
+    """Write a copy of the values file with another value at the dotted path."""
+    changed = yaml.safe_load(values.read_text()) or {}
+    *parents, key = path.split('.')
+    node = changed
+    for parent in parents:
+        node = node.setdefault(parent, {})
+    node[key] = value
+    file = directory / 'refused-values.yaml'
+    file.write_text(yaml.safe_dump(changed))
+    return file
+
+
 def upgrade_command(args, chart, values):
     return [args.helm, 'upgrade', args.release, str(chart), '-n', args.namespace, '-f', str(values),
             '--timeout', args.timeout]
@@ -130,17 +146,17 @@ def compare_and_log(before, after, fields=IDENTITY_FIELDS):
     return differences, gone, new
 
 
-def check_old_values_are_refused(args, chart, before):
-    """The upgrade with the old layout must stop before it changes anything, and say where a key has moved."""
-    log(f'==> Upgrade to {args.chart} with the old values, which it must refuse')
+def check_values_are_refused(args, chart, before, name, values, expected):
+    """The upgrade must stop before it changes anything, with an error that has the expected text (a pattern)."""
+    log(f'==> Upgrade to {args.chart} with {name}, which it must refuse')
     history = read_history(args)
-    result = subprocess.run(upgrade_command(args, chart, ROOT / args.values),
+    result = subprocess.run(upgrade_command(args, chart, values),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log(result.stdout)
     if result.returncode == 0:
-        raise UpgradeError('The chart accepted the values file in the old layout')
-    if not names_moved_key(result.stdout):
-        raise UpgradeError('The error does not say that image moved to core.image')
+        raise UpgradeError(f'The chart accepted {name}')
+    if not re.search(expected, result.stdout):
+        raise UpgradeError(f'The error about {name} does not match {expected}')
     if read_history(args) != history:
         raise UpgradeError('The refused upgrade changed the history of the release')
     if any(compare_and_log(before, record_objects(args), ALL_FIELDS)):
@@ -157,9 +173,13 @@ def test_upgrade(args):
     before = record_objects(args)
     with tempfile.TemporaryDirectory(prefix='ilm-upgrade-') as tmp:
         chart = build_chart(args, Path(tmp))
-        check_old_values_are_refused(args, chart, before)
+        check_values_are_refused(args, chart, before, 'the old values', ROOT / args.values, OLD_LAYOUT_ERROR)
+        converted = convert_values(args, chart, Path(tmp))
+        for path, value, expected in REFUSED_SETTINGS:
+            check_values_are_refused(args, chart, before, f'{path} in the converted values',
+                                     change_values(converted, path, value, Path(tmp)), expected)
         log(f'==> Upgrade to {args.chart} with the converted values')
-        run(*upgrade_command(args, chart, convert_values(args, chart, Path(tmp))))
+        run(*upgrade_command(args, chart, converted))
     wait_for_core(args)
     log('==> Compare the objects of the release')
     differences, _, _ = compare_and_log(before, record_objects(args))

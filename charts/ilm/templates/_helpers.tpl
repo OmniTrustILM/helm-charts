@@ -101,12 +101,6 @@ Validate autoscaling configuration. Call once from any template that processes a
 {{- end -}}
 {{- end -}}
 
-{{- define "ilm.registerConnectors" -}}
-{{- if .Values.commonCredentialProvider.enabled }}
-registerConnectors: true
-{{- end}}
-{{- end}}
-
 {{/*
 Return the image name of the curl
 */}}
@@ -119,6 +113,21 @@ Return the image name of the kubectl
 */}}
 {{- define "ilm.kubectl.image" -}}
 {{ include "chart-lib.images.image" (dict "image" .Values.kubectl.image "global" .Values.global) }}
+{{- end -}}
+
+{{/*
+The nodes for the registration jobs of this chart
+*/}}
+{{- define "ilm.jobs.placement" -}}
+{{- with .Values.nodeSelector }}
+nodeSelector: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tolerations }}
+tolerations: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.affinity }}
+affinity: {{- toYaml . | nindent 2 }}
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -139,12 +148,16 @@ Return the ephemeral volume configuration
 {{ include "chart-lib.volumes.ephemeral" (dict "volumes" .Values.core.volumes "global" .Values.global.volumes) }}
 {{- end -}}
 
+{{/*
+The command and the arguments of the curl image are values of Core, so a template in them sees the values of Core's
+chart, as it does in Core's own pod.
+*/}}
 {{- define "ilm.curl.image.command" -}}
-{{- include "chart-lib.tplvalues.render" (dict "value" .Values.core.curl.image.command "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.core.curl.image.command "context" .Subcharts.core) }}
 {{- end -}}
 
 {{- define "ilm.curl.image.args" -}}
-{{- include "chart-lib.tplvalues.render" (dict "value" .Values.core.curl.image.args "context" $) }}
+{{- include "chart-lib.tplvalues.render" (dict "value" .Values.core.curl.image.args "context" .Subcharts.core) }}
 {{- end -}}
 
 {{- define "ilm.kubectl.image.command" -}}

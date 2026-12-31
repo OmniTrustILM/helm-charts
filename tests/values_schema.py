@@ -12,8 +12,8 @@ from values_converter import KEYS
 
 CHART = ROOT / 'charts' / 'ilm'
 SCHEMA_FILE = CHART / 'values.schema.json'
-# Keys that Helm adds or reads itself, and a removed connector for which a template check has its own message
-OTHER_KEYS = ('global', 'tags', 'ejbcaNgConnector')
+# The key that Helm adds itself, and a removed connector for which a template check has its own message
+OTHER_KEYS = ('global', 'ejbcaNgConnector')
 
 
 def old_key_texts():

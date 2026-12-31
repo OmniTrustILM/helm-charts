@@ -60,6 +60,8 @@ EXTERNAL_MESSAGING = {
                              'provisionerPassword': 'pp', 'proxyUsername': 'xu', 'proxyPassword': 'xp'}},
 }
 
+AUTOSCALING = {'enabled': True, 'minReplicas': 2, 'maxReplicas': 5, 'targetCPUUtilizationPercentage': 70}
+
 
 def merged(values, *changes):
     result = deepcopy(values)
@@ -90,6 +92,10 @@ def variants(certificate):
         'name': {'nameOverride': 'custom-core'},
         'empty name': {'nameOverride': ''},
         'name without a value': {'nameOverride': None},
+        'autoscaling': {'autoscaling': AUTOSCALING, 'apiGateway': {'autoscaling': AUTOSCALING},
+                        'authService': {'autoscaling': AUTOSCALING}},
+        'dependency tags': {'tags': {'api-gateway': True, 'fe': True, 'auth': True, 'opa': True, 'scheduler': True,
+                                     'messaging': True, 'notification-provider': True}},
         'image and database': {'image': {'tag': '1.2.3'}, 'database': {'existingSecret': 'my-db'}},
     }
 

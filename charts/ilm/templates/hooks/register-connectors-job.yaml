@@ -24,6 +24,7 @@ spec:
     spec:
       {{- include "ilm.imagePullSecrets" . | indent 6 }}
       restartPolicy: Never
+      {{- include "ilm.jobs.placement" . | indent 6 }}
       containers:
         - name: {{ $jobName }}
           image: {{ include "ilm.curl.image" . }}

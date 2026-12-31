@@ -3,7 +3,7 @@
 # refuses paired values that differ.
 # Every path is written as in `--set`.
 converter: migrate-values.py
-note: https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#core-has-its-own-chart
+note: https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values
 
 moved:
   # Values of Core
@@ -43,11 +43,41 @@ removed:
   - {old: httpProxy, reason: no template read it; the proxy is set with global.httpProxy}
   - {old: httpsProxy, reason: no template read it; the proxy is set with global.httpsProxy}
   - {old: noProxy, reason: no template read it; the proxy is set with global.noProxy}
-  - {old: nodeSelector, reason: no template read it}
-  - {old: tolerations, reason: no template read it}
-  - {old: affinity, reason: no template read it}
   - {old: utilsService, reason: Utils Service is no longer part of ILM}
   - {old: ilm-lib, reason: the library chart is chart-lib now}
+  # Parts of the autoscaling blocks that nothing read
+  - {old: core.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: core.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: apiGateway.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: apiGateway.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: apiGateway.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: feAdministrator.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: feAdministrator.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: feAdministrator.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: authService.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: authService.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: authService.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: authOpaPolicies.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: authOpaPolicies.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: authOpaPolicies.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: schedulerService.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: schedulerService.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: schedulerService.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: messagingService.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: messagingService.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: messagingService.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: provisioningRabbitMq.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: provisioningRabbitMq.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: provisioningRabbitMq.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: pgBouncer.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: pgBouncer.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: pgBouncer.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: keycloakInternal.autoscaling.minReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: keycloakInternal.autoscaling.maxReplicas, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: keycloakInternal.autoscaling.targetCPUUtilizationPercentage, reason: no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own}
+  - {old: apiGateway.config.default, reason: no template read it}
+  - {old: feAdministrator.url.base, reason: no template read it; the path of the UI is apiGateway.backend.fe.service.baseUrl}
+  - {old: tags, reason: a dependency is switched with its own enabled key}
 
 # Values that two charts hold and that must be equal: a subchart cannot read the values of another chart.
 paired:

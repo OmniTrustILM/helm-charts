@@ -53,6 +53,21 @@ class MovedKeysTest(unittest.TestCase):
             with self.subTest(chart=dependency['name']):
                 self.assertEqual([], [path for path in self.old_paths if is_defined(defaults, path.split('.'))])
 
+    def test_every_unread_autoscaling_key_is_listed(self):
+        """Only the switch is left in each chart; Core also reads the highest number of replicas."""
+        aliases = {'core', 'apiGateway', 'feAdministrator', 'authService', 'authOpaPolicies', 'schedulerService',
+                   'messagingService', 'provisioningRabbitMq', 'pgBouncer', 'keycloakInternal'}
+        released = {'enabled', 'minReplicas', 'maxReplicas', 'targetCPUUtilizationPercentage'}
+        dependencies = yaml.safe_load((self.chart / 'Chart.yaml').read_text())['dependencies']
+        names = {dependency.get('alias', dependency['name']): dependency['name'] for dependency in dependencies}
+        for alias in sorted(aliases):
+            values_file = self.chart / 'charts' / names[alias] / 'values.yaml'
+            autoscaling = yaml.safe_load(values_file.read_text())['autoscaling']
+            with self.subTest(chart=alias):
+                self.assertEqual({'enabled', 'maxReplicas'} if alias == 'core' else {'enabled'}, autoscaling.keys())
+                listed = {path for path in self.old_paths if path.startswith(f'{alias}.autoscaling.')}
+                self.assertEqual({f'{alias}.autoscaling.{key}' for key in released - autoscaling.keys()}, listed)
+
     def test_umbrella_defines_no_old_path(self):
         defaults = yaml.safe_load((self.chart / 'values.yaml').read_text())
         self.assertEqual([], [path for path in self.old_paths if is_defined(defaults, path.split('.'))])

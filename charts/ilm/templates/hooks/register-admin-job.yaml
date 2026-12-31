@@ -24,6 +24,7 @@ spec:
       {{- include "ilm.imagePullSecrets" . | indent 6 }}
       serviceAccountName: {{ include "ilm.registerAdmin.serviceAccountName" . }}
       restartPolicy: Never
+      {{- include "ilm.jobs.placement" . | indent 6 }}
       containers:
         - name: {{ $jobName }}
           image: {{ include "ilm.kubectl.image" . }}

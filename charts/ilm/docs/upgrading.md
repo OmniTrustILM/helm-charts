@@ -49,17 +49,21 @@ Kong's MCP route removes the client certificate header named in `global.auth.hea
 
 The library chart `ilm-lib` is replaced by `chart-lib`, and its helpers are renamed from `ilm-lib.*` to `chart-lib.*`. If templates in your values call these helpers, for example in `additionalEnv` or `initContainers`, rename the calls. The arguments and the output are unchanged.
 
-### Core has its own chart
+### Changed values
 
-Core is now a chart of its own, `core`, which the ILM chart installs as a dependency. Its values moved from the top level to the key `core`. This applies to you if you set any key of the table below, in a values file, with `--set` or in a GitOps tool.
+Values of Core moved, and values that had no effect are gone. This applies to you if you set any key of the table below, in a values file, with `--set` or in a GitOps tool.
 
-With an old key, `helm upgrade` stops before it changes anything, and the error names every old key with its new place:
+With an old key, `helm upgrade` stops before it changes anything, and the error names every old key with its new place or the reason why it was removed:
 
 ```text
-- at '/image': value must be 'moved to core.image, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#core-has-its-own-chart'
+- at '/image': value must be 'moved to core.image, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values'
 ```
 
 The names of the Kubernetes objects and their selectors stay the same.
+
+#### Core has its own chart
+
+Core is now a chart of its own, `core`, which the ILM chart installs as a dependency. Its values moved from the top level to the key `core`.
 
 #### Moved and removed values
 
@@ -73,7 +77,19 @@ The names of the Kubernetes objects and their selectors stay the same.
 | `auth.header.certificate` | `global.auth.header.certificate` |
 | `provisioningRabbitMq.enabled` | `global.provisioning.rabbitMq.enabled` |
 | `httpProxy`, `httpsProxy`, `noProxy` | Removed, they had no effect. Set the proxy with `global.httpProxy`, `global.httpsProxy` and `global.noProxy`, as before |
-| `nodeSelector`, `tolerations`, `affinity` | Removed, they had no effect |
+| `core.autoscaling.minReplicas`, `core.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `apiGateway.autoscaling.minReplicas`, `apiGateway.autoscaling.maxReplicas`, `apiGateway.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `feAdministrator.autoscaling.minReplicas`, `feAdministrator.autoscaling.maxReplicas`, `feAdministrator.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `authService.autoscaling.minReplicas`, `authService.autoscaling.maxReplicas`, `authService.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `authOpaPolicies.autoscaling.minReplicas`, `authOpaPolicies.autoscaling.maxReplicas`, `authOpaPolicies.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `schedulerService.autoscaling.minReplicas`, `schedulerService.autoscaling.maxReplicas`, `schedulerService.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `messagingService.autoscaling.minReplicas`, `messagingService.autoscaling.maxReplicas`, `messagingService.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `provisioningRabbitMq.autoscaling.minReplicas`, `provisioningRabbitMq.autoscaling.maxReplicas`, `provisioningRabbitMq.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `pgBouncer.autoscaling.minReplicas`, `pgBouncer.autoscaling.maxReplicas`, `pgBouncer.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `keycloakInternal.autoscaling.minReplicas`, `keycloakInternal.autoscaling.maxReplicas`, `keycloakInternal.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
+| `apiGateway.config.default` | Removed, it had no effect |
+| `feAdministrator.url.base` | Removed, it had no effect. The gateway serves the UI under `apiGateway.backend.fe.service.baseUrl` |
+| `tags` | Removed, see [Dependency tags](#dependency-tags) |
 | `utilsService` | Removed, see [Utils Service is removed](#utils-service-is-removed) |
 | `ilm-lib` | Removed, the library chart is `chart-lib` now |
 | `nameOverride` | Stays. Set `core.nameOverride` to the same value |
@@ -91,6 +107,35 @@ The chart also refuses these settings now:
 
 - **Unknown keys at the top level**, such as a misspelled key or the key of a chart that ILM does not contain. If you keep YAML anchors in a top-level key of their own, start its name with `x-`, for example `x-images`.
 - **`global.keycloak.enabled: true` with an empty `global.hostName`.** Keycloak and Core do not read the top-level `hostName`.
+- **`null` for `global.provisioning.rabbitMq.enabled` or a block around it.** Helm then installs the bundled provisioning service. Set it to `true` or `false`.
+
+#### Autoscaling
+
+The charts of the platform never created an autoscaler, so the limits in their `autoscaling` blocks had no effect. Only the switch is left: `autoscaling.enabled: true` leaves the number of replicas out of the workload, so that an autoscaler of your own can control it. If you have one, keep the switch on. Its limits belong in the autoscaler itself.
+
+Core also keeps `core.autoscaling.maxReplicas`. Set it to the highest number of replicas of your autoscaler, because the chart checks with it whether Core can run more than one replica.
+
+#### Node placement
+
+`nodeSelector`, `tolerations` and `affinity` now work. Before, some charts had these keys and ignored them.
+
+- Under the key of a component, for example `core.nodeSelector` or `messagingService.tolerations`, they apply to the pods of that component.
+- At the top level, they apply only to the two jobs that register the administrator and the connectors.
+
+If your values already contain one of these keys, it takes effect with the upgrade. Check that the chosen nodes exist and, for a component with a persistent volume such as the bundled RabbitMQ, that the volume can be used there. Otherwise the pod stays pending.
+
+#### Dependency tags
+
+The key `tags` is refused. Setting a tag to `false` had no effect for an optional component. For the others, it stopped the chart with an error or left out a part that ILM needs. To switch off an optional component, use its own key, for example `commonCredentialProvider.enabled: false`. The gateway, the UI, the authentication service, the OPA policies and the scheduler are always installed.
+
+#### Global number of replicas
+
+`global.replicaCount: null` is refused, because each chart then used its own default. To use the `replicaCount` of each component, set the global one to an empty text. The converter does not change this value:
+
+```yaml
+global:
+  replicaCount: ""
+```
 
 #### Convert your values
 
@@ -147,7 +192,7 @@ helm diff upgrade <release> oci://hub.omnitrustregistry.com/ilm-helm/ilm --versi
   --namespace <namespace> -f new.yaml
 ```
 
-The move itself changes only the labels `helm.sh/chart` and `app.kubernetes.io/version` of Core's objects and the `checksum/` annotations of the pods. The other changes in the output come from the new versions in this release. If a setting of yours, for example an image tag or the database host, goes back to a default, a key is not at its new place.
+The move of Core changes only the labels `helm.sh/chart` and `app.kubernetes.io/version` of Core's objects and the `checksum/` annotations of the pods. The other changes in the output come from the new versions in this release and from [placement keys](#node-placement) that had no effect before. If a setting of yours, for example an image tag or the database host, goes back to a default, a key is not at its new place.
 
 #### Restarts
 
@@ -172,7 +217,6 @@ Core's chart renders template text in the values under `core`, and in `global` v
 - `{{ .Values.hostName }}` is empty. Use `{{ .Values.global.hostName }}`, or write the value out.
 - A reference to a value of another chart, such as `{{ .Values.authService.service.port }}`, stops the upgrade with an error. Write the value out.
 - A reference to a value of Core, such as `{{ .Values.image.tag }}`, stays as it is.
-- `core.curl.image.command` and `core.curl.image.args` are also used by the job that registers the connectors, which sees the values of the ILM chart: `{{ .Values.service.port }}` stops the upgrade there with an error. Use only references that work in both charts, such as `{{ .Values.global.hostName }}`, or write the value out.
 
 In other values, for example `ingress.annotations`, a template that reads a moved key needs the new path: `{{ .Values.core.image.tag }}`.
 

@@ -39,6 +39,9 @@ class ValuesSchemaTest(unittest.TestCase):
                 self.assert_refused({f'{entry["old"]}.enabled': True},
                                     refusal(entry['old'], f'removed, {entry["reason"]}'))
 
+    def test_dependency_tags_are_refused(self):
+        self.assert_refused({'tags': {'opa': False}}, "at '/tags': value must be 'removed, ")
+
     def test_lint_names_all_old_keys_of_a_file_in_one_error(self):
         old = yaml.safe_load(OLD_LAYOUT.read_text())
         expected = [refusal(entry['old'], f'moved to {entry["new"]}') for entry in KEYS['moved']

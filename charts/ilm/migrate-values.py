@@ -308,6 +308,7 @@ class Converter:
     def __init__(self, text, keys):
         self.file = ValuesFile(text)
         self.changes = []
+        self._check_removals_after_moves(keys)
         present = [entry for entry in keys['moved'] if self.file.get(split_path(entry['old'])) is not MISSING]
         for entry in sorted(present, key=lambda entry: self.file.root_line(split_path(entry['old']))):
             self._move_key(entry['old'], entry['new'])
@@ -316,6 +317,15 @@ class Converter:
         for pair in keys['paired']:
             self._copy_key(pair['value'], pair['copy'])
         self._check_result(keys)
+
+    def _check_removals_after_moves(self, keys):
+        """Check the maps that move and then lose a key. The information about shared maps has the old paths only."""
+        for removed in keys['removed']:
+            for moved in keys['moved']:
+                if is_under(removed['old'], moved['new']):
+                    path = split_path(moved['old'] + removed['old'][len(moved['new']):])
+                    if self.file.get(path) is not MISSING:
+                        self.file.shared.check_edit(path)
 
     def _check_result(self, keys):
         left = [entry['old'] for entry in keys['moved'] + keys['removed']
@@ -384,12 +394,14 @@ def is_under(path, prefix):
 
 def new_path(path, keys):
     """Where a value of the old layout is now, for a path at, below or above an old key."""
-    for entry in keys['moved']:
-        if is_under(path, entry['old']):
-            return entry['new'] + path[len(entry['old']):]
+    moved = next((entry for entry in keys['moved'] if is_under(path, entry['old'])), None)
+    # A part of a moved map can be removed, and its row has the new path.
+    target = moved['new'] + path[len(moved['old']):] if moved else path
     for entry in keys['removed']:
-        if is_under(path, entry['old']):
+        if is_under(target, entry['old']):
             return f'removed: {entry["reason"]}'
+    if moved:
+        return target
     below = [f'{entry["old"]} to {entry["new"]}' for entry in keys['moved'] if entry['old'].startswith(f'{path}.')]
     if below:
         return f'{path}, but move {", ".join(below)}'

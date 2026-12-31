@@ -39,7 +39,7 @@ class UpgradingNoteTest(unittest.TestCase):
 
     def test_address_is_the_one_of_the_note(self):
         self.assertTrue(self.address.endswith(f'/{NOTE}'), self.address)
-        self.assertEqual('core-has-its-own-chart', self.fragment)
+        self.assertEqual('changed-values', self.fragment)
 
     def test_table_has_every_moved_value(self):
         for entry in KEYS['moved']:

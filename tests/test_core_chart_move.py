@@ -132,7 +132,7 @@ def differences(old, new, path=()):
 def platform_objects(before, after):
     """Both sides without the objects of Core. A new object is one of Core when it has the label of Core's chart."""
     core = CORE_OBJECTS | {key for key, obj in after.items() if key not in before
-                           and obj['metadata'].get('labels', {}).get('helm.sh/chart', '').startswith('core-')}
+                           and ((obj['metadata'].get('labels') or {}).get('helm.sh/chart') or '').startswith('core-')}
     return tuple({key: obj for key, obj in objects.items() if key not in core} for objects in (before, after))
 
 
@@ -191,6 +191,10 @@ class ComparisonTest(unittest.TestCase):
         # The label of Core's chart does not hide an object that was there before.
         relabelled = {'metadata': {'labels': {'helm.sh/chart': 'core-1'}}}
         self.assertEqual(({key: old}, {key: relabelled}), platform_objects({key: old}, {key: relabelled}))
+        # A new object without the label of Core's chart is compared, also when it has no labels.
+        for labels in ({'helm.sh/chart': 'ilm-1'}, {'helm.sh/chart': None}, None):
+            added = {('ConfigMap', 'new-in-the-platform'): {'metadata': {'labels': labels}}}
+            self.assertEqual(({}, added), platform_objects({}, added))
 
     def test_a_field_that_may_change_may_not_come_or_go(self):
         key = ('Deployment', 'api-gateway-deployment')

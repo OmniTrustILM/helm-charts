@@ -69,8 +69,8 @@ The umbrella chart packages copies of the charts it depends on, so it is release
 To release the umbrella chart:
 
 1. Create a branch `release/X.Y.Z` from `main`.
-2. Run `./list-chart-versions.sh`. It lists every pinned chart with its repository and its latest release. Release what is missing, and pin the released versions in `charts/ilm/Chart.yaml`. When the pin of `core` changes, update the default of `core.image.tag` in `charts/ilm/docs/configurable-parameters.md` to the one of that chart. On a `release*` branch the script fails while a development version is pinned.
-3. Set the version of the chart, then run `./update-all-dependencies.sh` and commit `Chart.lock`.
+2. Run `./list-chart-versions.sh`. It lists every pinned chart with its repository and its latest release. Pin the released versions in `charts/ilm/Chart.yaml`. A development version is replaced by the release of the same version (`1.3.0-develop` by `1.3.0`): when the latest release is older, release the chart from its repository first, because the older release can lack what this chart needs. When the pin of `core` changes, update the default of `core.image.tag` in `charts/ilm/docs/configurable-parameters.md` to the one of that chart. On a `release*` branch the script fails while a development version is pinned. It does not check that a pinned version is in the registry.
+3. Set `version` of the chart and, for a new platform version, `appVersion`. Then run `./update-all-dependencies.sh` and commit `Chart.lock`. The script fails with `not found` while a pinned version is not released yet.
 4. Lint the chart, render it with each file in `charts/ilm/ci/`, and test the upgrade from the previous release.
 5. Merge the pull request, then push the tag `X.Y.Z` on the merge commit. The tag publishes the chart.
 

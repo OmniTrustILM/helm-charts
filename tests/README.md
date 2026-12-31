@@ -14,7 +14,7 @@ The normal CI suite checks existing-Secret key schemas, suppression, composition
 
 `values_schema.py` writes `charts/ilm/values.schema.json` from the top-level keys of `values.yaml`, the dependencies in `Chart.yaml` and `moved-keys.yaml`. Run `python3 tests/values_schema.py` after changing any of them; `test_values_schema.py` fails when the committed file differs, and covers what the schema refuses and accepts. `test_ci_values.py` lints and renders the chart with every file in `charts/ilm/ci/` and checks that none has an old key. `test_docs.py` checks that the upgrading note names every key of `moved-keys.yaml`.
 
-`test_routes_page.py` checks `charts/ilm/docs/routes.md` against the routes of Kong's configuration with every part on. `edge-requests.yaml` lists requests and what an edge must do with each of them; the test compares them with the route table of the page.
+`edge-requests.yaml` lists requests with the backend and the address that each must reach, for the routes on the page [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes). `test_edge_requests.py` checks that the routes the chart renders for Kong give these answers. When a route changes, change the page too.
 
 `ILM_BASELINE_CHART_ARCHIVE` optionally supplies a retrieved public baseline archive for a hash-checked render comparison. It requires a compatible `ILM_COMPATIBILITY_BASELINE`. The historical archive check describes its pinned artifact; it is skipped in normal CI.
 

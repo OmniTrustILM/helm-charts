@@ -71,7 +71,7 @@ Always make sure you save the `ilm-values.yaml` and all `--set` and `--set-file`
 
 ### Routes
 
-See [Routes](./routes.md) for every public path of the platform and what the edge in front of it must do, with and without the API gateway.
+See [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes) for every public path of the platform and what the edge in front of it must do, with and without the API gateway.
 
 ### Upgrade
 

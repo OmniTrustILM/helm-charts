@@ -1,4 +1,5 @@
-# What an edge answers with every part of the platform on, as charts/ilm/docs/routes.md describes it for 2.22.0.
+# What an edge answers in 2.22.0 with every part of the platform on. The routes are described on the page
+# https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes.
 #
 # request     method and address
 # backend     the component that gets the request: core, ui, keycloak, rabbitmq or mcp
@@ -40,5 +41,6 @@
 - request: GET /.well-known/oauth-protected-resource
   backend: mcp
   path: /.well-known/oauth-protected-resource
+- {request: GET /.well-known/oauth-protected-resource/other, status: 404}
 - {request: GET /, status: 404}
 - {request: GET /unknown, status: 404}

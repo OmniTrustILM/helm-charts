@@ -164,6 +164,32 @@ class LayoutTest(ConverterTest):
                       last
             ''')
 
+    def test_blank_lines_of_a_text_that_keeps_them_stay_behind_it(self):
+        code, output, _ = self.run_on('''\
+            additionalEnv:
+              variables: |+
+                abc
+
+            image:
+              tag: x
+            ''')
+        self.assertEqual(0, code)
+        self.assertEqual({'core': {'additionalEnv': {'variables': 'abc\n\n'}, 'image': {'tag': 'x'}}},
+                         yaml.safe_load(output))
+        self.assertEqual((0, output), self.run_on(output)[:2])
+
+    def test_document_end_marker_stays_at_the_end(self):
+        self.assert_converted('''\
+            image:
+              tag: x
+            ...
+            ''', '''\
+            core:
+              image:
+                tag: x
+            ...
+            ''')
+
     def test_flow_style_is_opened_where_a_key_leaves_it(self):
         self.assert_converted('''\
             global: {}
@@ -353,6 +379,11 @@ class CommandLineTest(ConverterTest):
         self.assertIn('utilsService dropped', output)
         self.assertEqual(old, self.file.read_text())
 
+    def test_check_lists_a_missing_copy_of_a_value_that_is_set_in_two_places(self):
+        code, output, _ = self.run_on('authService:\n  service:\n    port: 8080\n', '--check')
+        self.assertEqual(1, code)
+        self.assertEqual('authService.service.port copied to core.platform.authService.port, both have to be set\n', output)
+
     def test_new_paths(self):
         expected = {
             'image.tag': 'core.image.tag',
@@ -435,6 +466,8 @@ class CommandLineTest(ConverterTest):
             'x-on: &on\n  enabled: true\nprovisioningRabbitMq:\n  <<: *on\n': 'comes from a YAML anchor',
             'x-on: &on\n  enabled: true\nprovisioningRabbitMq: *on\n': 'comes from a YAML anchor',
             'image: {}\nx-log: &log {level: INFO}\nlogging: *log\n': 'define the anchor at the top',
+            'core:\n  a: 1\n\n\nimage: {}\nadditionalEnv:\n  variables: |+\n    abc\n\nx-last: 1\n':
+                'additionalEnv would change its value at core.additionalEnv',
         }
         for text, message in cases.items():
             with self.subTest(text=text):

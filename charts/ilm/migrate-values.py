@@ -2,7 +2,7 @@
 """Convert a values file of the ILM chart to the layout in which Core has its own chart.
 
   migrate-values.py old.yaml > new.yaml        convert; what was changed and what to check goes to stderr
-  migrate-values.py --check values.yaml        list the old keys; exit 1 when there are any
+  migrate-values.py --check values.yaml        list what a conversion would change; exit 1 when there is anything
   migrate-values.py --paths image.tag,opa      print the new path of --set arguments, which no file holds
 
 The keys come from moved-keys.yaml beside this script. Needs Python 3.9 or later with the package ruamel.yaml.
@@ -170,7 +170,7 @@ class ValuesFile:
         """The line of the key, which has to be written inside the map that the path names."""
         *parent, key = path
         position = self._key_positions(parent).get(key)
-        start, end = self._span(parent) if parent else (0, len(self.lines))
+        start, end = self._span(parent) if parent else (0, self._document_end())
         if position is None or not start <= position[0] < end:
             raise ConversionError(f'{".".join(path)} comes from a YAML anchor; write the value out and try again')
         return position[0]
@@ -198,7 +198,7 @@ class ValuesFile:
             while is_blank(self.lines[end - 1]):
                 end -= 1
         else:
-            end = len(self.lines)
+            end = self._document_end()
         # A comment further out than the entry belongs to what follows.
         for position in range(end - 1, key_line, -1):
             line = self.lines[position]
@@ -207,6 +207,10 @@ class ValuesFile:
             elif not is_blank(line):
                 break
         return end
+
+    def _document_end(self):
+        """The line of the marker that ends the document (...), which stays where it is, or the end of the file."""
+        return next((number for number, line in enumerate(self.lines) if line.rstrip() == '...'), len(self.lines))
 
     def _open(self, path):
         """Prepare an edit at the path: write a map on the way to it in block style, so that each of its keys has its
@@ -222,7 +226,7 @@ class ValuesFile:
     def replace(self, path, value):
         """Write another value at the path; without a value or with an empty map only the key is written."""
         if not path:
-            self._edit(0, len(self.lines), dump(value))
+            self._edit(0, self._document_end(), dump(value))
             return
         key_line = self._key_line(path)
         end = self._span(path)[1]
@@ -271,7 +275,12 @@ class ValuesFile:
             return
         start, end = self._span(path[:depth])
         container, container_gap = split_gap(self.lines[start:end])
+        before, lines = self.get(path[:depth]), list(self.lines)
         self._edit(start, end, container + gap + entry + (container_gap or gap))
+        if isinstance(before, dict) and any(self.get((*path[:depth], key)) != value for key, value in before.items()):
+            # The blank lines are the end of a text that keeps them (|+), so they stay behind it.
+            self.lines = lines
+            self._edit(start, end, container + container_gap + entry + gap)
 
     def _child_column(self, path):
         if not path:
@@ -336,6 +345,8 @@ class Converter:
             entry = rename(entry, new[-1])
         self.file.insert(new, entry, self.file.root_line(old))
         self.file.remove(old)
+        if self.file.get(new) != value:
+            raise ConversionError(f'{".".join(old)} would change its value at {".".join(new)}; move it by hand')
 
     def _remove_key(self, old, reason):
         if self.file.get(split_path(old)) is not MISSING:
@@ -400,7 +411,8 @@ def parse_arguments():
                                                  'has its own chart. The result goes to the standard output.')
     parser.add_argument('file', nargs='?', type=Path, help='values file to convert')
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--check', action='store_true', help='only list the old keys, and exit 1 when there are any')
+    mode.add_argument('--check', action='store_true',
+                      help='only list what a conversion would change, and exit 1 when there is anything')
     mode.add_argument('--paths', help='print the new path of each of these comma-separated paths, as used in --set')
     arguments = parser.parse_args()
     if (arguments.file is None) == (arguments.paths is None):

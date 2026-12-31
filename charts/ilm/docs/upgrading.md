@@ -108,7 +108,7 @@ Convert every file that you pass with `-f`. The converter keeps the order of the
 
 If you pass several files, also check them together, because a key can move to a place that another file already sets, and then the last file wins. For example, the base file sets `global.auth.header.certificate` and the overlay sets `auth.header.certificate`: before, the `global` value of the base file won, and after the conversion the value of the overlay wins.
 
-To list the old keys of a file without converting it, use `--check`. The exit code is 1 when the file needs a change:
+To list what the converter would change without converting the file, use `--check`. The exit code is 1 when it would change anything. That includes a value that is [set in two places](configurable-parameters.md#values-set-in-two-places) and has no copy yet, also when the value is the default:
 
 ```bash
 python3 ilm/migrate-values.py --check old.yaml

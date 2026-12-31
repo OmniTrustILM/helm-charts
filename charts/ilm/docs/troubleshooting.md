@@ -14,23 +14,23 @@ It is most probably because of reaching the default Helm timeout during deployme
 
 If you are facing timeout issues, increase the Helm timeout using `--timeout` switch, for example:
 ```bash
-helm install --namespace ilm -f ilm-values.yaml --set-file trusted.certificates=trusted-certificates.pem ilm-tlm oci://hub.omnitrustregistry.com/ilm-helm/ilm --timeout 1h
+helm install --namespace ilm -f ilm-values.yaml --set-file core.trusted.certificates=trusted-certificates.pem ilm-tlm oci://hub.omnitrustregistry.com/ilm-helm/ilm --timeout 1h
 ```
 
 ## It seems that I cannot log in with my generated administrator certificate
 
-With `registerAdmin.source=generated`, the internal admin CA must be among the trusted certificates. To check, save the admin CA certificate to `admin-ca-certificate.pem` and compare it with the trusted certificates:
+With `core.registerAdmin.source=generated`, the internal admin CA must be among the trusted certificates. To check, save the admin CA certificate to `admin-ca-certificate.pem` and compare it with the trusted certificates:
 
 ```bash
 kubectl get secrets --namespace ilm admin-ca-keypair -o jsonpath='{.data.tls\.crt}' | base64 --decode > admin-ca-certificate.pem
 kubectl get secrets --namespace ilm trusted-certificates -o jsonpath='{.data.ca\.crt}' | base64 --decode
 ```
 
-When the admin CA is missing, run `helm upgrade` with your values: from 2.21.0 the upgrade adds it back, see [Generated administrator certificate](./upgrading.md#generated-administrator-certificate). When you render the chart without access to the cluster, for example with `helm template`, the chart cannot read the admin CA; add it to `trusted.certificates` yourself.
+When the admin CA is missing, run `helm upgrade` with your values: from 2.21.0 the upgrade adds it back, see [Generated administrator certificate](./upgrading.md#generated-administrator-certificate). When you render the chart without access to the cluster, for example with `helm template`, the chart cannot read the admin CA; add it to `core.trusted.certificates` yourself.
 
 ## Upgrade failed - conflict on trusted-certificates
 
-With Helm 4, an upgrade of an installation with `registerAdmin.source=generated` can fail with an error that ends in:
+With Helm 4, an upgrade of an installation with `core.registerAdmin.source=generated` can fail with an error that ends in:
 ```bash
 Apply failed with 1 conflict: conflict with "kubectl-patch" using v1: .data.ca.crt
 ```

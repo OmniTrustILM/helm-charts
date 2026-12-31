@@ -1,2 +1,4 @@
+coverage==7.18.1
 PyYAML==6.0.5
 requests==2.34.2
+ruamel.yaml==0.19.1

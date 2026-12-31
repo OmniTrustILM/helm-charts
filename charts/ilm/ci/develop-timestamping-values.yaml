@@ -46,15 +46,28 @@ global:
       lpEB7CBRaCQ9noakoXp/G4XWuGgpOoy9SQG3xYhlC7Cp3CrtjixCmrYfrssGOjvx
       5jpC0vE01lJDVA==
       -----END CERTIFICATE-----
+  provisioning:
+    rabbitMq:
+      enabled: true
 
-image:
-  tag: develop-latest
-  pullPolicy: Always
+core:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
 
-additionalEnv:
-  variables:
-    - name: OTEL_SDK_DISABLED
-      value: "false"
+  additionalEnv:
+    variables:
+      - name: OTEL_SDK_DISABLED
+        value: "false"
+
+  timeQualityMonitor:
+    enabled: true
+    image:
+      tag: develop-latest
+      pullPolicy: Always
+  platform:
+    provisioningRabbitMq:
+      securityEnabled: true
 
 authService:
   image:
@@ -82,7 +95,6 @@ commonCredentialProvider:
     pullPolicy: Always
 
 provisioningRabbitMq:
-  enabled: true
   image:
     tag: develop-latest
     pullPolicy: Always
@@ -90,12 +102,6 @@ provisioningRabbitMq:
     security:
       enabled: true
       apiKey: "ci-test-key-placeholder-override"
-
-timeQualityMonitor:
-  enabled: true
-  image:
-    tag: develop-latest
-    pullPolicy: Always
 
 timestampFormattingConnector:
   enabled: true

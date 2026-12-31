@@ -50,6 +50,9 @@ dependencies:
 - name: chart-lib
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 2.1.0
+- name: core
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 2.22.0-develop
 - name: api-gateway-kong
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 3.9.5-1-develop
@@ -74,5 +77,5 @@ dependencies:
 - name: pg-bouncer
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.26.2-p0-1-develop
-digest: sha256:7f755f2da35eb04ae33a882cfb2705f0da9709ad63a57074a709d59b88fef34a
-generated: "2026-12-29T11:57:12.159021+01:00"
+digest: sha256:f28b6b04e27c910d7f03c77f0e84407c4a8169fcf81d66ad8cf436c532e0461b
+generated: "2026-12-30T23:45:38.31651+01:00"

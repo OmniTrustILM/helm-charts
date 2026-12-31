@@ -15,9 +15,7 @@ class TestPodTest(unittest.TestCase):
         for chart in CHARTS:
             with self.subTest(chart=chart):
                 objects = render(chart, synthetic_values(chart))
-                # The umbrella also renders the test pods of its subcharts; those of this repository are checked on their own.
-                pods = [obj for obj in objects if is_test_pod(obj)
-                        and obj['metadata']['labels']['helm.sh/chart'].startswith(f'{chart}-')]
+                pods = [obj for obj in objects if is_test_pod(obj)]
                 selectors = [obj['spec']['selector'] for obj in objects
                              if obj['kind'] == 'Service' and obj['spec'].get('selector')]
                 self.assertTrue(pods)

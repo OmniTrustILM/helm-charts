@@ -43,17 +43,13 @@ jobs:
       - name: Run all render tests
         run: |
           python -m pip install --only-binary :all: --require-hashes -r tests/requirements.txt
-          python -m unittest discover -s tests -p 'test_*.py' -v
-
-      # The shared workflow needs a file from this run. All Python code here is
-      # tests, so there is no coverage, and the file only names the commit.
-      - name: Name the analysed commit
-        run: git rev-parse HEAD > analysed-commit.txt
+          python -m coverage run --include 'charts/*' -m unittest discover -s tests -p 'test_*.py' -v
+          python -m coverage xml -o coverage.xml
 
       - name: Hand over the analysis inputs
         uses: OmniTrustILM/.github/.github/actions/sonar-inputs@main
         with:
-          paths: analysed-commit.txt
+          paths: coverage.xml
 
   upgrade:
     name: Upgrade (Helm ${{ matrix.helm }})
@@ -99,7 +95,9 @@ jobs:
             --docker-password="${REGISTRY_PASSWORD:-placeholder}"
 
       - name: Upgrade from the last release
-        run: python tests/upgrade.py --helm helm --namespace "$NAMESPACE"
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r tests/requirements.txt
+          python tests/upgrade.py --helm helm --namespace "$NAMESPACE"
 
   charts:
     name: Charts

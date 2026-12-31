@@ -1,5 +1,5 @@
-{{- if .Values.registerAdmin.enabled -}}
-{{- if eq .Values.registerAdmin.source "generated" -}}
+{{- if .Values.core.registerAdmin.enabled -}}
+{{- if eq .Values.core.registerAdmin.source "generated" -}}
   {{- $certmanagerVer :=  split "." .Values.certManager.version -}}
   {{- if or (.Capabilities.APIVersions.Has "cert-manager.io/v1beta1") (and (gt (len $certmanagerVer._0) 0) (eq (int $certmanagerVer._0) 0) (ge (int $certmanagerVer._1) 16)) }}
 apiVersion: cert-manager.io/v1beta1

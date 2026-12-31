@@ -50,7 +50,7 @@ class CredentialSecretReferences(unittest.TestCase):
     def test_external_bundle_cannot_reuse_chart_managed_secret(self):
         # Reusing a generated name would remove that resource during Helm upgrade.
         contracts = [
-            ('ilm', None, ('database', 'existingSecret'), 'core-secret'),
+            ('ilm', None, ('core', 'database', 'existingSecret'), 'core-secret'),
             ('auth-service', 'authService', ('database', 'existingSecret'), 'auth-secret'),
             ('pg-bouncer', 'pgBouncer', ('database', 'existingSecret'), 'pg-bouncer-secret'),
             ('keycloak-internal', 'keycloakInternal', ('existingSecret',), 'keycloak-internal-secret'),
@@ -94,7 +94,8 @@ class CredentialSecretReferences(unittest.TestCase):
             with self.subTest(chart=chart):
                 values = synthetic_values(chart)
                 values['global']['config'] = {'enabled': False}
-                values.setdefault('messaging', {})['existingSecret'] = name
+                target = values['core'] if chart == 'ilm' else values
+                target.setdefault('messaging', {})['existingSecret'] = name
                 with self.assertRaisesRegex(AssertionError, 'chart-managed'):
                     render(chart, values)
 
@@ -124,7 +125,7 @@ class CredentialSecretReferences(unittest.TestCase):
 
     def test_core_external_database(self):
         values = synthetic_values('ilm')
-        values['database'] = {'existingSecret': 'external-core-database'}
+        values['core']['database'] = {'existingSecret': 'external-core-database'}
         objects = render('ilm', values)
         self.assert_no_secret(objects, 'core-secret')
         workload = object_by_name(objects, 'Deployment', 'core-deployment')
@@ -167,8 +168,8 @@ class CredentialSecretReferences(unittest.TestCase):
         for admin in (True, False):
             with self.subTest(admin=admin):
                 values = synthetic_values('ilm')
-                values['registerInternalKeycloak'] = False
-                values['registerAdmin']['enabled'] = admin
+                values['core']['registerInternalKeycloak'] = False
+                values['core']['registerAdmin']['enabled'] = admin
                 values['global']['keycloak']['clientSecretRef'] = {'name': 'external-oauth', 'key': 'client-secret'}
                 values['keycloakInternal']['realmImport'] = {'existingSecret': 'external-realm'}
                 objects = render('ilm', values)
@@ -188,7 +189,7 @@ class CredentialSecretReferences(unittest.TestCase):
 
     def test_registration_false_removes_inline_client_secret(self):
         values = synthetic_values('ilm')
-        values['registerInternalKeycloak'] = False
+        values['core']['registerInternalKeycloak'] = False
         workload = object_by_name(render('ilm', values), 'Deployment', 'core-deployment')
         self.assertFalse(any(entry['name'] == 'INTERNAL_OAUTH_SECRET'
                              for container in workload['spec']['template']['spec']['containers']
@@ -296,9 +297,9 @@ class CredentialSecretReferences(unittest.TestCase):
     def test_messaging_consumers_share_external_bundle(self):
         values = synthetic_values('ilm')
         values['global']['messaging']['existingSecret'] = 'external-messaging'
-        values['messaging'] = {'existingSecret': 'local-shadow'}
-        values['timeQualityMonitor'] = {'enabled': True}
-        values['provisioningRabbitMq']['enabled'] = True
+        values['core']['messaging'] = {'existingSecret': 'local-shadow'}
+        values['core']['timeQualityMonitor'] = {'enabled': True}
+        values['global']['provisioning'] = {'rabbitMq': {'enabled': True}}
         objects = render('ilm', values)
         self.assert_no_secret(objects, 'messaging-secret')
         for workload, mapping in [
@@ -368,7 +369,7 @@ class CredentialSecretReferences(unittest.TestCase):
 
     def external_profile(self):
         values = synthetic_values('ilm')
-        values['database'] = {'existingSecret': 'external-core'}
+        values['core']['database'] = {'existingSecret': 'external-core'}
         values['authService'] = {'database': {'existingSecret': 'external-auth'}}
         values['pgBouncer'] = {'database': {'existingSecret': 'external-pgbouncer'}}
         values['keycloakInternal'].update(existingSecret='external-keycloak',
@@ -378,7 +379,8 @@ class CredentialSecretReferences(unittest.TestCase):
         values['schedulerService'] = {'existingSecret': 'external-scheduler'}
         for alias in COMPONENTS.values():
             values[alias]['existingSecret'] = 'external-' + alias.lower()
-        values.update(registerConnectors=False, registerInternalKeycloak=False)
+        values['registerConnectors'] = False
+        values['core']['registerInternalKeycloak'] = False
         return values
 
     def test_full_external_umbrella_has_no_credential_outputs(self):
@@ -435,9 +437,8 @@ class CredentialSecretReferences(unittest.TestCase):
         for chart in ('ilm', 'scheduler-service', 'provisioning-rabbitmq'):
             with self.subTest(chart=chart):
                 values = synthetic_values(chart)
-                if chart == 'ilm':
-                    values['messaging'] = {}
-                values['messaging'].update(local=True, existingSecret='local-messaging')
+                target = values['core'] if chart == 'ilm' else values
+                target.setdefault('messaging', {}).update(local=True, existingSecret='local-messaging')
                 with self.assertRaisesRegex(AssertionError, 'global.messaging.existingSecret'):
                     render(chart, values)
                 values['global']['messaging']['existingSecret'] = 'shared-messaging'
@@ -460,8 +461,8 @@ class CredentialSecretReferences(unittest.TestCase):
                     render(chart, values)
             with self.subTest(chart=chart, mode='umbrella'):
                 values = synthetic_values('ilm')
-                values.setdefault(alias, {}).update(enabled=True)
-                values[alias].setdefault('messaging', {})['existingSecret'] = 'local-messaging'
+                values['global']['provisioning'] = {'rabbitMq': {'enabled': True}}
+                values.setdefault(alias, {}).setdefault('messaging', {})['existingSecret'] = 'local-messaging'
                 with self.assertRaisesRegex(AssertionError, 'global.messaging.existingSecret'):
                     render('ilm', values)
 

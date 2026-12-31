@@ -1,0 +1,482 @@
+"""The converter for values files from before Core had its own chart."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
+from pathlib import Path
+import tempfile
+import textwrap
+import unittest
+from unittest import mock
+
+import yaml
+
+from helm_render import ROOT, commit_charts
+from test_core_chart_move import BASELINE_COMMIT
+from values_converter import KEYS, convert, migrate_values
+
+OLD_LAYOUT = ROOT / 'tests' / 'values' / 'old-layout-values.yaml'
+
+
+def run(*arguments):
+    """Run the script and return its exit code, output and messages."""
+    output, messages = io.StringIO(), io.StringIO()
+    with mock.patch('sys.argv', ['migrate-values.py', *map(str, arguments)]), \
+            redirect_stdout(output), redirect_stderr(messages):
+        try:
+            code = migrate_values.main()
+        except SystemExit as error:
+            code = error.code
+    return code, output.getvalue(), messages.getvalue()
+
+
+class ConverterTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='ilm-migrate-values-')
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / 'values.yaml'
+
+    def run_on(self, text, *options):
+        self.file.write_bytes(textwrap.dedent(text).encode())
+        return run(*options, self.file)
+
+    def assert_converted(self, old, new):
+        """Convert the old text into exactly the new one, which a second run leaves alone."""
+        code, output, _ = self.run_on(old)
+        self.assertEqual((0, textwrap.dedent(new)), (code, output))
+        self.assertEqual((0, output), self.run_on(output)[:2])
+
+
+class ValuesFilesTest(ConverterTest):
+    def old_files(self):
+        files = sorted((commit_charts(BASELINE_COMMIT) / 'ilm' / 'ci').glob('*.yaml'))
+        self.assertTrue(files)
+        return [*files, OLD_LAYOUT]
+
+    def test_every_old_file_converts_and_a_second_run_changes_nothing(self):
+        for file in self.old_files():
+            with self.subTest(file=file.name):
+                self.assertEqual(1, run('--check', file)[0])
+                code, converted, _ = run(file)
+                self.assertEqual(0, code)
+                self.assertEqual((0, converted), self.run_on(converted)[:2])
+                self.assertEqual((0, '', ''), run('--check', self.file))
+
+    def test_values_are_at_their_new_place(self):
+        old = yaml.safe_load(OLD_LAYOUT.read_text())
+        new = yaml.safe_load(convert(OLD_LAYOUT.read_text()))
+        self.assertEqual({'image': old['image'], 'additionalEnv': old['additionalEnv'],
+                          'platform': {'provisioningRabbitMq': {'securityEnabled': True}}}, new.pop('core'))
+        self.assertEqual({'rabbitMq': {'enabled': True}}, new['global'].pop('provisioning'))
+        for moved in ('image', 'additionalEnv'):
+            del old[moved]
+        del old['provisioningRabbitMq']['enabled']
+        self.assertEqual(old, new)
+
+
+class LayoutTest(ConverterTest):
+    def test_comments_and_key_order_survive(self):
+        self.assert_converted('''\
+            # Values of the test platform
+
+            # Core
+            image:  # pinned
+              tag: "2.21.0"   # as released
+              # digest: sha256:0
+
+            # Authentication
+            authService:
+              image: {tag: x}
+
+            # More logs
+            logging:
+              level: DEBUG
+
+            # Provisioning
+            provisioningRabbitMq:
+              # needed for proxies
+              enabled: true
+              image:
+                tag: y
+
+            # The way out
+            hostName: ilm.example.com
+            # end
+            ''', '''\
+            # Values of the test platform
+
+            core:
+              # Core
+              image:  # pinned
+                tag: "2.21.0"   # as released
+                # digest: sha256:0
+
+              # More logs
+              logging:
+                level: DEBUG
+
+            # Authentication
+            authService:
+              image: {tag: x}
+
+            global:
+              provisioning:
+                rabbitMq:
+                  # needed for proxies
+                  enabled: true
+            # Provisioning
+            provisioningRabbitMq:
+              image:
+                tag: y
+
+            # The way out
+            hostName: ilm.example.com
+            # end
+            ''')
+
+    def test_comments_of_a_map_that_goes_away_stay_with_the_value(self):
+        self.assert_converted('''\
+            auth:
+              # set by the ingress
+              header:
+                certificate: X-Foo
+            ''', '''\
+            global:
+              auth:
+                header:
+                  # set by the ingress
+                  certificate: X-Foo
+            ''')
+
+    def test_text_blocks_keep_their_content(self):
+        self.assert_converted('''\
+            trusted:
+                certificates: |
+                    # not a comment
+                      indented
+
+                    last
+            ''', '''\
+            core:
+              trusted:
+                  certificates: |
+                      # not a comment
+                        indented
+
+                      last
+            ''')
+
+    def test_blank_lines_of_a_text_that_keeps_them_stay_behind_it(self):
+        code, output, _ = self.run_on('''\
+            additionalEnv:
+              variables: |+
+                abc
+
+            image:
+              tag: x
+            ''')
+        self.assertEqual(0, code)
+        self.assertEqual({'core': {'additionalEnv': {'variables': 'abc\n\n'}, 'image': {'tag': 'x'}}},
+                         yaml.safe_load(output))
+        self.assertEqual((0, output), self.run_on(output)[:2])
+
+    def test_document_end_marker_stays_at_the_end(self):
+        self.assert_converted('''\
+            image:
+              tag: x
+            ... # the end
+            ''', '''\
+            core:
+              image:
+                tag: x
+            ... # the end
+            ''')
+
+    def test_flow_style_is_opened_where_a_key_leaves_it(self):
+        self.assert_converted('''\
+            global: {}
+            provisioningRabbitMq: {enabled: true, replicaCount: 2}
+            ''', '''\
+            global:
+              provisioning:
+                rabbitMq:
+                  enabled: true
+            provisioningRabbitMq:
+              replicaCount: 2
+            ''')
+
+    def test_empty_map_takes_a_value(self):
+        for empty in ('', ' {}', ' null'):
+            with self.subTest(empty=empty):
+                self.assertEqual('core:\n  image: x\n', convert(f'core:{empty}\nimage: x\n'))
+
+    def test_json_file(self):
+        self.assert_converted('{"image": {"tag": "x"}}', '''\
+            core:
+              "image":
+                "tag": "x"
+            ''')
+
+    def test_anchors_stay_defined(self):
+        self.assert_converted('''\
+            image: &image
+              tag: x
+            authService:
+              image: *image
+            ''', '''\
+            core:
+              image: &image
+                tag: x
+            authService:
+              image: *image
+            ''')
+
+    def test_shared_maps_move_as_a_whole(self):
+        self.assert_converted('''\
+            x-image: &image
+              pullPolicy: Always
+            image:
+              <<: *image
+              tag: x
+            logging: &logging
+              level: INFO
+            podLabels:
+              a: &label b
+              c: *label
+            authService:
+              logging: *logging
+              image: *image
+            ''', '''\
+            x-image: &image
+              pullPolicy: Always
+            core:
+              image:
+                <<: *image
+                tag: x
+              logging: &logging
+                level: INFO
+              podLabels:
+                a: &label b
+                c: *label
+            authService:
+              logging: *logging
+              image: *image
+            ''')
+
+    def test_unchanged_file_comes_out_byte_for_byte(self):
+        for text in ('', '# nothing\n', 'core:\r\n    image: { tag:  x }\r\n', 'hostName: no-line-end'):
+            with self.subTest(text=text):
+                code, output, messages = self.run_on(text)
+                self.assertEqual((0, text, ''), (code, output, messages))
+
+
+class RulesTest(ConverterTest):
+    def test_value_at_the_new_place_wins(self):
+        old = '''\
+            image:
+              tag: old
+              pullPolicy: Always
+            core:
+              image:
+                tag: new
+            '''
+        self.assert_converted(old, '''\
+            core:
+              image:
+                tag: new
+                pullPolicy: Always
+            ''')
+        self.assertIn('image.tag dropped, core.image.tag is set already', self.run_on(old)[2])
+
+    def test_empty_value_at_the_new_place_does_not_win(self):
+        self.assert_converted('''\
+            global:
+              hostName: ilm.example.com
+              auth:
+                header:
+                  certificate: ""
+            auth:
+              header:
+                certificate: X-Foo
+            ''', '''\
+            global:
+              hostName: ilm.example.com
+              auth:
+                header:
+                  certificate: X-Foo
+            ''')
+
+    def test_keys_with_dots_are_merged(self):
+        self.assert_converted('''\
+            podAnnotations:
+              example.com/a: "1"
+            core:
+              podAnnotations:
+                example.com/b: "2"
+            ''', '''\
+            core:
+              podAnnotations:
+                example.com/b: "2"
+                example.com/a: "1"
+            ''')
+
+    def test_a_row_can_rename_the_key(self):
+        keys = {'moved': [{'old': 'size', 'new': 'core.width'}], 'removed': [], 'paired': []}
+        converter = migrate_values.Converter('# in pixels\nsize: 3\n', keys)
+        self.assertEqual('core:\n  # in pixels\n  width: 3\n', ''.join(converter.file.lines))
+
+    def test_empty_name_is_copied(self):
+        for empty, name in (('""', ''), ('', None), ('null', None)):
+            with self.subTest(empty=empty):
+                self.assertEqual({'nameOverride': name, 'core': {'nameOverride': name}},
+                                 yaml.safe_load(convert(f'nameOverride: {empty}\n')))
+
+    def test_paired_values_are_copied(self):
+        for pair in KEYS['paired']:
+            with self.subTest(value=pair['value']):
+                nested = 'other'
+                for key in reversed(pair['value'].split('.')):
+                    nested = {key: nested}
+                new = yaml.safe_load(convert(yaml.safe_dump(nested)))
+                for path in pair.values():
+                    self.assertEqual('other', migrate_values.ValuesFile(yaml.safe_dump(new)).get(path.split('.')))
+
+    def test_existing_copy_is_kept(self):
+        text = 'nameOverride: a\ncore:\n  nameOverride: b\n'
+        self.assertEqual(text, convert(text))
+
+    def test_every_removed_key_is_dropped_with_a_message(self):
+        for entry in KEYS['removed']:
+            with self.subTest(key=entry['old']):
+                code, output, messages = self.run_on(f'{entry["old"]}:\n  enabled: true\nhostName: a\n')
+                self.assertEqual((0, 'hostName: a\n'), (code, output))
+                self.assertIn(f'{entry["old"]} dropped: {entry["reason"]}', messages)
+        self.assertIn('utilsService', [entry['old'] for entry in KEYS['removed']])
+
+    def test_templates_that_read_values_give_a_warning(self):
+        code, output, messages = self.run_on('''\
+            additionalEnv:
+              variables:
+                - name: HOST
+                  value: "{{ .Values.hostName }}"
+                - name: RELEASE
+                  value: "{{ .Release.Name }}"
+            ingress:
+              host: "{{ .Values.image.tag }}"
+            ''')
+        self.assertEqual(0, code)
+        self.assertIn('{{ .Values.hostName }}', output)
+        warnings = [line for line in messages.splitlines() if line.startswith('WARNING')]
+        self.assertEqual(2, len(warnings))
+        self.assertIn('core.additionalEnv.variables[0].value', warnings[0])
+        self.assertIn('ingress.host', warnings[1])
+
+
+class CommandLineTest(ConverterTest):
+    def test_check_lists_the_old_keys_and_writes_nothing(self):
+        old = 'image:\n  tag: x\nutilsService: {}\n'
+        code, output, messages = self.run_on(old, '--check')
+        self.assertEqual((1, ''), (code, messages))
+        self.assertIn('image moved to core.image\n', output)
+        self.assertIn('utilsService dropped', output)
+        self.assertEqual(old, self.file.read_text())
+
+    def test_check_lists_a_missing_copy_of_a_value_that_is_set_in_two_places(self):
+        code, output, _ = self.run_on('authService:\n  service:\n    port: 8080\n', '--check')
+        self.assertEqual(1, code)
+        self.assertEqual('authService.service.port copied to core.platform.authService.port, both have to be set\n', output)
+
+    def test_new_paths(self):
+        expected = {
+            'image.tag': 'core.image.tag',
+            'auth.header.certificate': 'global.auth.header.certificate',
+            'additionalEnv.variables[0].value': 'core.additionalEnv.variables[0].value',
+            'auth': 'auth, but move auth.header.certificate to global.auth.header.certificate',
+            'nameOverride': 'nameOverride and core.nameOverride',
+            'affinity': 'removed: no template read it',
+            'authService.image.tag': 'authService.image.tag',
+            'imagePullSecrets': 'imagePullSecrets',
+        }
+        code, output, _ = run('--paths', ','.join(expected))
+        self.assertEqual(0, code)
+        self.assertEqual([f'{old} -> {new}' for old, new in expected.items()], output.splitlines())
+
+    def test_wrong_arguments(self):
+        for arguments in ((), ('--check',), ('--paths', 'image', self.file), ('--check', '--paths', 'image')):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(2, run(*arguments)[0])
+
+    def test_missing_file(self):
+        code, output, messages = run(self.file)
+        self.assertEqual((2, ''), (code, output))
+        self.assertIn('No such file', messages)
+
+    def test_maps_that_share_values_are_not_edited(self):
+        settings = 'x-settings: &settings\n  enabled: false\n  replicaCount: 2\n'
+        merge = 'line {}) holds a merge key (<<)'
+        shared = 'line {}) is shared'
+        cases = {
+            f'{settings}provisioningRabbitMq:\n  enabled: true\n  <<: *settings\n  image: {{}}\n':
+                f'provisioningRabbitMq ({merge.format(4)}',
+            f'{settings}provisioningRabbitMq: {{<<: *settings, enabled: true}}\n':
+                f'provisioningRabbitMq ({merge.format(4)}',
+            'x-other: &other {a: 1}\n<<: *other\nimage: {}\n': f'the top level ({merge.format(1)}',
+            f'{settings}image:\n  tag: x\ncore:\n  <<: *settings\n': f'core ({merge.format(6)}',
+            'provisioningRabbitMq: &settings\n  enabled: false\n  replicaCount: 1\n'
+            'commonCredentialProvider: *settings\n': f'provisioningRabbitMq ({shared.format(1)}',
+            'image: {tag: x}\nprovisioningRabbitMq: &settings {enabled: false}\nother:\n  <<: *settings\n':
+                f'provisioningRabbitMq ({shared.format(2)}',
+            'auth:\n  header: &header\n    certificate: a\n    b: c\nother: [*header]\n':
+                f'auth.header ({shared.format(2)}',
+            'image: &image\n  tag: x\ncore:\n  image:\n    digest: y\nother: *image\n': f'image ({shared.format(1)}',
+            'nameOverride: x\ncore: &core\n  image: {}\nother: *core\n': f'core ({shared.format(2)}',
+            'image: {}\ncore: &empty\nother: *empty\n': f'core ({shared.format(2)}',
+        }
+        for text, message in cases.items():
+            for options in ((), ('--check',)):
+                with self.subTest(text=text, options=options):
+                    code, output, messages = self.run_on(text, *options)
+                    self.assertEqual((2, ''), (code, output))
+                    self.assertIn(message, messages)
+
+    def test_old_key_that_is_left_is_an_error(self):
+        keys = {'moved': [{'old': 'b', 'new': 'c'}, {'old': 'a', 'new': 'b'}], 'removed': [], 'paired': []}
+        with self.assertRaisesRegex(migrate_values.ConversionError, 'b is still in the result'):
+            migrate_values.Converter('b: 1\na: 2\n', keys)
+
+    def test_parse_errors_show_the_position_and_no_text_of_the_file(self):
+        cases = {
+            'database:\n  password: hidden1\n  password: "hidden2"\n': 'found duplicate key … (line 3, column 3)',
+            'database:\n  password: *hidden\n': 'found undefined alias … (line 2, column 13)',
+            'database:\n  password: hidden: hidden\n': 'mapping values are not allowed here (line 2, column 19)',
+            'password: "\\qhidden"\n': 'found unknown escape character … (line 1, column 13)',
+            'password: hidden\n---\nhidden: x\n': 'but found another document (line 2, column 1)',
+            'password: !!int hidden\n': 'a value does not fit its YAML type',
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                code, output, messages = self.run_on(text, '--check')
+                self.assertEqual((2, ''), (code, output))
+                self.assertIn(message, messages)
+                self.assertNotIn('hidden', messages)
+
+    def test_files_that_cannot_be_converted(self):
+        cases = {
+            'image: [': 'while parsing',
+            '- image\n': 'does not hold a map',
+            # The line that ends the document cannot be a part of a text.
+            'core: "a\n...\nb"\nimage: {}\n': 'found unexpected document separator',
+            'core: text\nimage: {}\n': 'core is not a map',
+            'x-on: &on\n  enabled: true\nprovisioningRabbitMq:\n  <<: *on\n': 'comes from a YAML anchor',
+            'x-on: &on\n  enabled: true\nprovisioningRabbitMq: *on\n': 'comes from a YAML anchor',
+            'image: {}\nx-log: &log {level: INFO}\nlogging: *log\n': 'define the anchor at the top',
+            'core:\n  a: 1\n\n\nimage: {}\nadditionalEnv:\n  variables: |+\n    abc\n\nx-last: 1\n':
+                'additionalEnv would change its value at core.additionalEnv',
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                code, output, messages = self.run_on(text)
+                self.assertEqual((2, ''), (code, output))
+                self.assertIn(message, messages)
+
+
+if __name__ == '__main__':
+    unittest.main()

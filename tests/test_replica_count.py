@@ -13,8 +13,7 @@ class ReplicaCountTest(unittest.TestCase):
     def render_ilm(self, replicas, autoscaling=False, local=1):
         values = synthetic_values('ilm')
         values['global']['replicaCount'] = replicas
-        values['autoscaling'] = {'enabled': autoscaling}
-        values['replicaCount'] = local
+        values['core'].update(autoscaling={'enabled': autoscaling}, replicaCount=local)
         values['authService'] = {'replicaCount': local}
         return render('ilm', values)
 

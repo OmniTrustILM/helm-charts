@@ -8,6 +8,7 @@ This repository contains [Helm](https://helm.sh/) charts as part of the ILM plat
 
 - [Overview](./docs/overview.md)
 - [Configurable parameters](./docs/configurable-parameters.md)
+- [Routes](./docs/routes.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Upgrading](./docs/upgrading.md)
 

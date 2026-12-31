@@ -99,8 +99,10 @@ The chart contains a converter. It needs Python 3.9 or later with the package `r
 ```bash
 pip install ruamel.yaml
 helm pull oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.22.0 --untar
-python3 ilm/migrate-values.py old.yaml > new.yaml
+(umask 077; python3 ilm/migrate-values.py old.yaml > new.yaml)
 ```
+
+A values file can hold passwords, and the converter copies them. `umask 077` creates `new.yaml` readable by its owner only; keep it where the old file is kept.
 
 Convert every file that you pass with `-f`. The converter keeps the order of the keys and your comments. Only the comments of a key that it drops, and a comment behind a key that it rewrites or that becomes empty, such as `core: {} # comment`, are lost. It prints what it moved, copied and dropped, and a warning for each value that you have to check by hand, see [Templates in values](#templates-in-values). When a file has a value at the old and at the new place, the one at the new place stays. If that one is empty (`""`, `{}` or null), the old value replaces it. Two maps are merged key by key.
 

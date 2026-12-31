@@ -113,7 +113,7 @@ class CredentialSecretReferences(unittest.TestCase):
     @unittest.skipUnless(BASELINE == '5b736cb7cfcc823c3255ec83b80e28748143131e', 'original legacy characterization')
     def test_baseline_has_no_core_external_secret_capability(self):
         values = synthetic_values('ilm')
-        values['core']['database'] = {'existingSecret': 'external-core-database'}
+        values['database'] = {'existingSecret': 'external-core-database'}
         objects = render('ilm', values, baseline=True)
         self.assertIn('jdbcPassword', object_by_name(objects, 'Secret', 'core-secret')['data'])
 

@@ -1,0 +1,46 @@
+# What an edge answers in 2.22.0 with every part of the platform on. The routes are described on the page
+# https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes.
+#
+# request     method and address
+# backend     the component that gets the request: core, ui, keycloak, rabbitmq or mcp
+# path        the address that the backend gets
+# status      the answer of the edge itself, when no backend gets the request
+# gatewayApi  the answer with Gateway API where it differs on purpose: Gateway API compares whole path segments, Kong
+#             and Traefik's IngressRoute compare plain text
+- {request: GET /api/v1/health, backend: core, path: /api/v1/health}
+- {request: GET /api, backend: core, path: /api}
+- {request: GET /apix, backend: core, path: /apix, gatewayApi: {status: 404}}
+- {request: GET /login, backend: core, path: /api/login}
+- request: GET /login/oauth2/code/internal?code=1&state=2
+  backend: core
+  path: /api/login/oauth2/code/internal?code=1&state=2
+- {request: GET /logout, backend: core, path: /api/logout}
+- {request: GET /loginx, backend: core, path: /api/loginx, gatewayApi: {status: 404}}
+- {request: GET /.well-known/est/cacerts, backend: core, path: /api/v1/protocols/.well-known/est/cacerts}
+- request: POST /.well-known/est/p1/simpleenroll
+  backend: core
+  path: /api/v1/protocols/.well-known/est/p1/simpleenroll
+- {request: PUT /.well-known/est/cacerts, status: 404}
+- {request: GET /administrator, backend: ui, path: /}
+- {request: GET /administrator/, backend: ui, path: /}
+- {request: GET /administrator/assets/a.js, backend: ui, path: /assets/a.js}
+- request: GET /.well-known/oauth-protected-resource/api
+  backend: core
+  path: /api/.well-known/oauth-protected-resource/api
+- request: GET /kc/realms/ILM/.well-known/openid-configuration
+  backend: keycloak
+  path: /kc/realms/ILM/.well-known/openid-configuration
+# RabbitMQ serves its management interface under /mq and redirects / to /mq/.
+- {request: GET /mq, backend: rabbitmq, path: /}
+- {request: GET /mq/, backend: rabbitmq, path: /mq/}
+- {request: GET /mq/api/overview, backend: rabbitmq, path: /mq/api/overview}
+- {request: GET /mcp, backend: mcp, path: /mcp}
+- request: GET /.well-known/oauth-protected-resource/mcp
+  backend: mcp
+  path: /.well-known/oauth-protected-resource/mcp
+- request: GET /.well-known/oauth-protected-resource
+  backend: mcp
+  path: /.well-known/oauth-protected-resource
+- {request: GET /.well-known/oauth-protected-resource/other, status: 404}
+- {request: GET /, status: 404}
+- {request: GET /unknown, status: 404}

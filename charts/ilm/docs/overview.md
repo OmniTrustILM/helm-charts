@@ -69,6 +69,10 @@ helm install --namespace ilm -f ilm-values.yaml --set-file global.trusted.certif
 
 Always make sure you save the `ilm-values.yaml` and all `--set` and `--set-file` options you used. You will need to use the same options when you upgrade ILM to new versions with Helm. In case you are changing the configuration, save the new configuration.
 
+### Routes
+
+See [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes) for every public path of the platform and what the edge in front of it must do, with and without the API gateway.
+
 ### Upgrade
 
 > **Warning**

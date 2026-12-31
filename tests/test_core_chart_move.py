@@ -18,12 +18,14 @@ from values_converter import convert
 BASELINE_COMMIT = 'adebdb7ad556aaec6e94adaa4f8b997e7faca482'
 
 ABSENT = '<absent>'
-TEST_PODS = {('Pod', 'czertainly-develop-platform-core-test-connection'),
-             # with the nameOverride of a variant
-             ('Pod', 'czertainly-develop-custom-core-test-connection'),
-             ('Pod', 'czertainly-develop-ilm-test-connection')}
-CORE_WORKLOADS = {('Deployment', 'core-deployment'), ('StatefulSet', 'core')}
-CORE_OBJECTS = CORE_WORKLOADS | TEST_PODS | {
+# The objects that Core had in the ILM chart. Core's chart may change them, and its own tests cover them.
+CORE_OBJECTS = {
+    ('Deployment', 'core-deployment'),
+    ('StatefulSet', 'core'),
+    ('Pod', 'czertainly-develop-platform-core-test-connection'),
+    # with the nameOverride of a variant
+    ('Pod', 'czertainly-develop-custom-core-test-connection'),
+    ('Pod', 'czertainly-develop-ilm-test-connection'),
     ('Service', 'core-service'),
     ('Service', 'core-service-headless'),
     ('Secret', 'core-secret'),
@@ -34,27 +36,17 @@ CORE_OBJECTS = CORE_WORKLOADS | TEST_PODS | {
 
 @dataclass(frozen=True)
 class AllowedChange:
-    """A field of the given objects that may have another value, or another value only by the replacement of a text."""
+    """A field of the given objects that may have another value."""
     objects: frozenset
     path: tuple
-    replacement: tuple = ()
 
     def covers(self, key, path, old, new):
-        if key not in self.objects or path != self.path or ABSENT in (old, new):
-            return False
-        return not self.replacement or (isinstance(old, str) and old.replace(*self.replacement) == new)
+        return key in self.objects and path == self.path and ABSENT not in (old, new)
 
 
 POD_ANNOTATIONS = ('spec', 'template', 'metadata', 'annotations')
-ALLOWED_CHANGES = (
-    AllowedChange(frozenset(CORE_OBJECTS), ('metadata', 'labels', 'helm.sh/chart')),
-    AllowedChange(frozenset(CORE_OBJECTS), ('metadata', 'labels', 'app.kubernetes.io/version')),
-    # Core's chart hashes the values, because the templates that were hashed before are not in it.
-    AllowedChange(frozenset(CORE_WORKLOADS), (*POD_ANNOTATIONS, 'checksum/trusted-certificates-local')),
-    AllowedChange(frozenset(CORE_WORKLOADS), (*POD_ANNOTATIONS, 'checksum/mq-secret')),
-    AllowedChange(frozenset(TEST_PODS), ('spec', 'containers', 0, 'command', 2),
-                  ('curl --silent ', 'curl --silent --fail ')),
-)
+# The fields of the other objects that may differ with every values file.
+ALLOWED_CHANGES = ()
 # The gateway hashes its configuration with the header of the global values, which did not hold it before.
 GATEWAY_CHECKSUM = AllowedChange(frozenset({('Deployment', 'api-gateway-deployment')}),
                                  (*POD_ANNOTATIONS, 'checksum/config'))
@@ -137,6 +129,13 @@ def differences(old, new, path=()):
         yield path, old, new
 
 
+def platform_objects(before, after):
+    """Both sides without the objects of Core. A new object is one of Core when it has the label of Core's chart."""
+    core = CORE_OBJECTS | {key for key, obj in after.items() if key not in before
+                           and obj['metadata'].get('labels', {}).get('helm.sh/chart', '').startswith('core-')}
+    return tuple({key: obj for key, obj in objects.items() if key not in core} for objects in (before, after))
+
+
 def allowed_changes(values):
     """The changes that values in the old layout may cause."""
     header_moves = values.get('auth', {}).get('header', {}).get('certificate')
@@ -157,8 +156,9 @@ class CoreChartMoveTest(unittest.TestCase):
         for name, text in old_values().items():
             with self.subTest(values=name):
                 values = yaml.safe_load(text) or {}
-                before = by_name(render_commit(BASELINE_COMMIT, values))
-                after = by_name(render('ilm', yaml.safe_load(convert(text)) or {}))
+                before, after = platform_objects(
+                    by_name(render_commit(BASELINE_COMMIT, values)),
+                    by_name(render('ilm', yaml.safe_load(convert(text)) or {})))
                 self.assertEqual(sorted(before), sorted(after))
                 self.assertEqual([], list(unexpected_changes(before, after, allowed_changes(values))))
 
@@ -174,33 +174,36 @@ class ComparisonTest(unittest.TestCase):
     def changes(self, kind, name, old, new):
         return list(unexpected_changes({(kind, name): old}, {(kind, name): new}))
 
-    def test_version_labels_may_change_on_objects_of_core_only(self):
-        old, new = ({'metadata': {'labels': {'helm.sh/chart': chart}}} for chart in ('ilm-1', 'core-1'))
-        self.assertEqual([], self.changes('Service', 'core-service', old, new))
-        self.assertEqual(1, len(self.changes('Service', 'auth-service', old, new)))
+    def test_objects_of_core_are_not_compared(self):
+        old, new = ({'metadata': {'labels': {'helm.sh/chart': chart, 'changed': chart}}}
+                    for chart in ('ilm-1', 'core-1'))
+        key = ('Service', 'core-service')
+        self.assertEqual(({}, {}), platform_objects({key: old}, {key: new}))
+        self.assertEqual(({}, {}), platform_objects({}, {('PodDisruptionBudget', 'new-in-the-chart-of-core'): new}))
+        # An object that Core's chart no longer has is not missed either.
+        self.assertEqual(({}, {}), platform_objects({('Secret', 'core-secret'): old}, {}))
+
+    def test_objects_of_the_platform_are_compared(self):
+        key = ('Service', 'auth-service')
+        old, new = ({'metadata': {'labels': {'helm.sh/chart': 'ilm-1', 'changed': value}}} for value in 'ab')
+        before, after = platform_objects({key: old}, {key: new})
+        self.assertEqual(1, len(list(unexpected_changes(before, after))))
+        # The label of Core's chart does not hide an object that was there before.
+        relabelled = {'metadata': {'labels': {'helm.sh/chart': 'core-1'}}}
+        self.assertEqual(({key: old}, {key: relabelled}), platform_objects({key: old}, {key: relabelled}))
 
     def test_a_field_that_may_change_may_not_come_or_go(self):
-        label = {'metadata': {'labels': {'helm.sh/chart': 'core-1'}}}
-        checksum = {'spec': {'template': {'metadata': {'annotations': {'checksum/mq-secret': 'a'}}}}}
-        for kind, name, there, gone in (
-                ('Service', 'core-service', label, {'metadata': {'labels': {}}}),
-                ('Deployment', 'core-deployment', checksum, {'spec': {'template': {'metadata': {'annotations': {}}}}})):
-            with self.subTest(name=name):
-                self.assertEqual(1, len(self.changes(kind, name, there, gone)))
-                self.assertEqual(1, len(self.changes(kind, name, gone, there)))
+        key = ('Deployment', 'api-gateway-deployment')
+        there = {'spec': {'template': {'metadata': {'annotations': {'checksum/config': 'a'}}}}}
+        gone = {'spec': {'template': {'metadata': {'annotations': {}}}}}
+        for before, after in ((there, gone), (gone, there)):
+            self.assertEqual(1, len(list(unexpected_changes({key: before}, {key: after}, (GATEWAY_CHECKSUM,)))))
 
     def test_selectors_and_pod_labels_may_not_change(self):
         old, new = ({'spec': {'selector': {'matchLabels': {'app.kubernetes.io/version': version}},
                               'template': {'metadata': {'labels': {'helm.sh/chart': version}}}}}
                     for version in ('1', '2'))
-        self.assertEqual(2, len(self.changes('Deployment', 'core-deployment', old, new)))
-
-    def test_only_the_expected_text_may_change_in_the_test_pod(self):
-        name = 'czertainly-develop-platform-core-test-connection'
-        pods = [{'spec': {'containers': [{'command': ['sh', '-c', command]}]}}
-                for command in ('curl --silent core', 'curl --silent --fail core', 'curl --silent --fail auth')]
-        self.assertEqual([], self.changes('Pod', name, pods[0], pods[1]))
-        self.assertEqual(1, len(self.changes('Pod', name, pods[0], pods[2])))
+        self.assertEqual(2, len(self.changes('Deployment', 'auth-service-deployment', old, new)))
 
     def test_gateway_checksum_may_change_only_when_the_header_moves(self):
         key = ('Deployment', 'api-gateway-deployment')

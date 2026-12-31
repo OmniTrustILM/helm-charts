@@ -14,6 +14,7 @@ from test_core_chart_move import BASELINE_COMMIT
 from values_converter import KEYS, convert, migrate_values
 
 OLD_LAYOUT = ROOT / 'tests' / 'values' / 'old-layout-values.yaml'
+AUTOSCALING_REASON = ('no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own')
 
 
 def run(*arguments):
@@ -63,6 +64,9 @@ class ValuesFilesTest(ConverterTest):
     def test_values_are_at_their_new_place(self):
         old = yaml.safe_load(OLD_LAYOUT.read_text())
         new = yaml.safe_load(convert(OLD_LAYOUT.read_text()))
+        for removed in ('autoscaling', 'tags'):
+            del old[removed]
+        del old['feAdministrator']['autoscaling']
         self.assertEqual({'image': old['image'], 'additionalEnv': old['additionalEnv'],
                           'platform': {'provisioningRabbitMq': {'securityEnabled': True}}}, new.pop('core'))
         self.assertEqual({'rabbitMq': {'enabled': True}}, new['global'].pop('provisioning'))
@@ -346,10 +350,30 @@ class RulesTest(ConverterTest):
     def test_every_removed_key_is_dropped_with_a_message(self):
         for entry in KEYS['removed']:
             with self.subTest(key=entry['old']):
-                code, output, messages = self.run_on(f'{entry["old"]}:\n  enabled: true\nhostName: a\n')
+                values = {'enabled': True}
+                for key in reversed(entry['old'].split('.')):
+                    values = {key: values}
+                code, output, messages = self.run_on(yaml.safe_dump(values) + 'hostName: a\n')
                 self.assertEqual((0, 'hostName: a\n'), (code, output))
                 self.assertIn(f'{entry["old"]} dropped: {entry["reason"]}', messages)
         self.assertIn('utilsService', [entry['old'] for entry in KEYS['removed']])
+
+    def test_unread_autoscaling_keys_do_not_move_with_the_others(self):
+        old = 'autoscaling:\n  enabled: true\n  minReplicas: 2\n  maxReplicas: 5\n'
+        self.assert_converted(old, 'core:\n  autoscaling:\n    enabled: true\n    maxReplicas: 5\n')
+        messages = self.run_on(old)[2]
+        self.assertIn('autoscaling moved to core.autoscaling\n', messages)
+        self.assertIn('core.autoscaling.minReplicas dropped: ', messages)
+
+    def test_map_with_nothing_but_unread_keys_goes_away(self):
+        self.assert_converted('autoscaling:\n  minReplicas: 2\nhostName: a\n', 'hostName: a\n')
+
+    def test_dependency_tags_are_dropped(self):
+        self.assert_converted('tags:\n  opa: false\nhostName: a\n', 'hostName: a\n')
+
+    def test_placement_of_the_jobs_is_kept(self):
+        text = 'nodeSelector:\n  disktype: ssd\ntolerations: []\naffinity: {}\n'
+        self.assert_converted(text, text)
 
     def test_templates_that_read_values_give_a_warning(self):
         code, output, messages = self.run_on('''\
@@ -391,7 +415,11 @@ class CommandLineTest(ConverterTest):
             'additionalEnv.variables[0].value': 'core.additionalEnv.variables[0].value',
             'auth': 'auth, but move auth.header.certificate to global.auth.header.certificate',
             'nameOverride': 'nameOverride and core.nameOverride',
-            'affinity': 'removed: no template read it',
+            'httpProxy': 'removed: no template read it; the proxy is set with global.httpProxy',
+            'nodeSelector': 'nodeSelector',
+            'autoscaling.maxReplicas': 'core.autoscaling.maxReplicas',
+            'autoscaling.minReplicas': f'removed: {AUTOSCALING_REASON}',
+            'apiGateway.autoscaling.maxReplicas': f'removed: {AUTOSCALING_REASON}',
             'authService.image.tag': 'authService.image.tag',
             'imagePullSecrets': 'imagePullSecrets',
         }
@@ -436,6 +464,13 @@ class CommandLineTest(ConverterTest):
                     code, output, messages = self.run_on(text, *options)
                     self.assertEqual((2, ''), (code, output))
                     self.assertIn(message, messages)
+
+    def test_shared_map_that_loses_a_key_after_its_move_is_not_edited(self):
+        old = ('autoscaling: &limits\n  enabled: true\n  minReplicas: 3\n'
+               'networkDiscoveryProvider:\n  autoscaling: *limits\n')
+        code, output, messages = self.run_on(old)
+        self.assertEqual((2, ''), (code, output))
+        self.assertIn('autoscaling (line 1) is shared', messages)
 
     def test_old_key_that_is_left_is_an_error(self):
         keys = {'moved': [{'old': 'b', 'new': 'c'}, {'old': 'a', 'new': 'b'}], 'removed': [], 'paired': []}

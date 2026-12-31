@@ -63,7 +63,14 @@ defaults of that subchart.
 The checks that need the values of more than one chart.
 */}}
 {{- define "ilm.validate.platform" -}}
-{{- $provisioning := .Values.global.provisioning.rabbitMq.enabled -}}
+{{- if kindIs "invalid" .Values.global.replicaCount -}}
+{{- fail "global.replicaCount must not be null: every chart would take its own default of it. To use the replicaCount of each component, set it to \"\"" -}}
+{{- end -}}
+{{- $provisioning := ((.Values.global.provisioning).rabbitMq).enabled -}}
+{{- /* Helm installs a dependency whose condition is null, also where the template then sees the default. */ -}}
+{{- if and (hasKey .Subcharts "provisioningRabbitMq") (not $provisioning) -}}
+{{- fail "global.provisioning.rabbitMq.enabled must be true or false: without it Helm installs the bundled provisioning service. Do not set it, or a block around it, to null" -}}
+{{- end -}}
 {{- if and (eq (include "ilm.messaging.brokerType" .) "servicebus") $provisioning -}}
 {{- fail "global.provisioning.rabbitMq.enabled (true) requires a RabbitMQ broker; disable it when global.messaging.external.brokerType is servicebus" -}}
 {{- end -}}

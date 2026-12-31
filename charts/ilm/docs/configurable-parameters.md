@@ -12,7 +12,7 @@ Global values are used to define common parameters for the chart and all its sub
 
 | Parameter                                   | Default value          | Description                                                           |
 |---------------------------------------------|------------------------|-----------------------------------------------------------------------|
-| global.replicaCount                         | `1`                    | Number of replicas for the application                                |
+| global.replicaCount                         | `1`                    | Number of replicas for the application. Set it to `""` to use the `replicaCount` of each component; `null` is refused |
 | global.config.enabled                       | `true`                 | Enables global configuration                                          |
 | global.image.registry                       | `""`                   | Global docker registry name                                           |
 | global.image.repository                     | `""`                   | Global docker image repository name                                   |
@@ -86,13 +86,16 @@ Global values are used to define common parameters for the chart and all its sub
 
 ## Core parameters
 
-Core has its own [chart](https://github.com/OmniTrustILM/core/tree/main/deploy/charts/core), which is a dependency of the ILM chart. Its values are under the key `core`. To convert a values file from a version before 2.22.0, see [Core has its own chart](./upgrading.md#core-has-its-own-chart).
+Core has its own [chart](https://github.com/OmniTrustILM/core/tree/main/deploy/charts/core), which is a dependency of the ILM chart. Its values are under the key `core`. To convert a values file from a version before 2.22.0, see [Changed values](./upgrading.md#changed-values).
 
 | Parameter                                         | Default value               | Description |
 |---------------------------------------------------|-----------------------------|-------------|
 | core.replicaCount                                 | `1`                         | Number of replicas, used when `global.replicaCount` is not set |
 | core.autoscaling.enabled                          | `false`                     | Leaves the number of replicas out of the workload, so that an autoscaler of your own can control it. The chart does not create an autoscaler |
 | core.autoscaling.maxReplicas                      | `100`                       | Highest number of replicas of your autoscaler. With `core.autoscaling.enabled`, a value above `1` counts as more than one replica, which `core.platformInstanceId` does not allow |
+| core.nodeSelector                                 | `{}`                        | Labels of the nodes that Core's pods may run on |
+| core.tolerations                                  | `[]`                        | Node taints that Core's pods tolerate |
+| core.affinity                                     | `{}`                        | Affinity rules of Core's pods |
 | core.service.type                                 | `ClusterIP`                 | Type of the Service of Core |
 | core.service.port                                 | `8080`                      | Port of the Service and of the container of Core |
 | core.database.type                                | `"postgresql"`              | Type of the database, currently only `postgresql` is supported |
@@ -331,6 +334,9 @@ The following values configure the parts of the platform that belong to no singl
 | ingress.class                        | `nginx`                                  | Class name of ingress |
 | ingress.annotations                  | `{ nginx.ingress.kubernetes.io/backend-protocol: "HTTP", nginx.ingress.kubernetes.io/auth-tls-verify-client: "optional",nginx.ingress.kubernetes.io/auth-tls-secret: "{{ .Release.Namespace }}/trusted-certificates", nginx.ingress.kubernetes.io/auth-tls-verify-depth: "3", nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true", nginx.ingress.kubernetes.io/proxy-buffer-size: 256k }` | Additional annotations to customize the ingress |
 | ingress.tls.secretName               | `ilm-ingress-tls`                        | Ingress TLS certificate and private key secret name |
+| nodeSelector                         | `{}`                                     | Labels of the nodes that the jobs may run on that register the administrator and the connectors. For the pods of a component, set the key under the key of that component, for example `core.nodeSelector` or `apiGateway.nodeSelector` |
+| tolerations                          | `[]`                                     | Node taints that these jobs tolerate |
+| affinity                             | `{}`                                     | Affinity rules of these jobs |
 | registerConnectors                   | `true`                                   | Whether the connectors should be registered in the platform on install and upgrade |
 | commonCredentialProvider.enabled     | `true`                                   | Whether the Common Credential Provider should be enabled |
 | pyAdcsConnector.enabled              | `false`                                  | Whether the PyADCS Connector should be enabled |

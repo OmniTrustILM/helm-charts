@@ -51,6 +51,9 @@ class OldKeysTest(ValueChecksTest):
                 self.assert_refused({entry['old']: {}}, f'  {entry["old"]}: removed, {entry["reason"]}\n',
                                     KEYS['converter'], KEYS['note'])
 
+    def test_dependency_tags_are_refused(self):
+        self.assert_refused({'tags': {'opa': False}}, '  tags: removed, ')
+
     def test_one_message_names_all_old_keys(self):
         old_keys = [entry['old'] for entry in KEYS['moved'] + KEYS['removed']]
         self.assert_refused(dict.fromkeys(old_keys, 'x'), *(f'  {key}: ' for key in old_keys))
@@ -133,6 +136,20 @@ class PlatformChecksTest(ValueChecksTest):
         settings = {'global.keycloak.enabled': True, 'global.hostName': '', 'hostName': 'ilm.example.invalid'}
         self.assert_refused(settings, 'global.keycloak.enabled (true)', 'global.hostName')
         rendered({**settings, 'global.keycloak.enabled': False})
+
+    def test_provisioning_switch_must_not_be_null(self):
+        # Helm installs a dependency whose condition is null, so null would turn the service on.
+        for path in ('global.provisioning', 'global.provisioning.rabbitMq', 'global.provisioning.rabbitMq.enabled'):
+            with self.subTest(path=path):
+                self.assert_refused({path: None}, 'global.provisioning.rabbitMq.enabled must be true or false')
+
+    def test_global_replica_count_must_not_be_null(self):
+        # Without the global key each chart takes its own default, not the count that the values set beside it.
+        self.assert_refused({'global.replicaCount': None, 'core.replicaCount': 0},
+                            'global.replicaCount must not be null', 'set it to ""')
+
+    def test_messages_of_core_name_the_key_of_this_chart(self):
+        self.assert_refused({'core.workloadType': 'DaemonSet'}, 'core.workloadType must be')
 
     def test_removed_connector_must_not_be_enabled(self):
         self.assert_refused({'ejbcaNgConnector.enabled': True}, 'ejbcaNgConnector.enabled is true',

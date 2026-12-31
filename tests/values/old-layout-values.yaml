@@ -48,6 +48,9 @@ image:
   tag: develop-latest
   pullPolicy: Always
 
+autoscaling:
+  minReplicas: 1
+
 additionalEnv:
   variables:
     - name: OTEL_SDK_DISABLED
@@ -69,6 +72,8 @@ schedulerService:
     pullPolicy: Always
 
 feAdministrator:
+  autoscaling:
+    maxReplicas: 1
   image:
     tag: develop-latest
     pullPolicy: Always
@@ -87,3 +92,6 @@ provisioningRabbitMq:
     security:
       enabled: true
       apiKey: "ci-test-key-placeholder-override"
+
+tags:
+  auth: true

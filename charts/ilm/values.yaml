@@ -196,6 +196,12 @@ kubectl:
       readOnlyRootFilesystem: true
     # it does not make sense to have probes for kubectl
 
+# The nodes for the jobs that register the administrator and the connectors. The pods of a component have the same keys
+# under the key of the component, for example core.nodeSelector.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
 certManager:
   version: ""
 
@@ -243,14 +249,9 @@ ingress:
 #
 apiGateway:
   nameOverride: api-gateway
-  config:
-    default: "charts/api-gateway-kong/config/kong.yml"
   autoscaling:
+    # true leaves the number of replicas to an autoscaler of your own; the chart creates none
     enabled: false
-    minReplicas: 1
-    maxReplicas: 100
-    targetCPUUtilizationPercentage: 80
-    # targetMemoryUtilizationPercentage: 80
   replicaCount: 1
   service:
     type: "ClusterIP"
@@ -261,11 +262,8 @@ apiGateway:
 feAdministrator:
   nameOverride: fe-administrator
   autoscaling:
+    # true leaves the number of replicas to an autoscaler of your own; the chart creates none
     enabled: false
-    minReplicas: 1
-    maxReplicas: 100
-    targetCPUUtilizationPercentage: 80
-    # targetMemoryUtilizationPercentage: 80
   replicaCount: 1
   service:
     type: "ClusterIP"

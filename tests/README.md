@@ -12,7 +12,7 @@ The normal CI suite checks existing-Secret key schemas, suppression, composition
 
 `test_moved_keys.py` and `test_migrate_values.py` cover `charts/ilm/moved-keys.yaml`, the list of the values that changed their place, and the converter that reads it. `values/old-layout-values.yaml` is a values file in the old layout. `test_value_checks.py` covers the checks that the chart runs on the values before it renders anything else (`charts/ilm/templates/_validate.tpl`): old keys, values that two charts hold, and settings that exclude each other. They render with `--skip-schema-validation`, so that the message is the one of the template.
 
-`values_schema.py` writes `charts/ilm/values.schema.json` from the top-level keys of `values.yaml`, the dependencies in `Chart.yaml` and `moved-keys.yaml`. Run `python3 tests/values_schema.py` after changing any of them; `test_values_schema.py` fails when the committed file differs, and covers what the schema refuses and accepts. `test_ci_values.py` lints and renders the chart with every file in `charts/ilm/ci/` and checks that none has an old key. `test_docs.py` checks that the upgrading note names every key of `moved-keys.yaml`.
+`values_schema.py` writes `charts/ilm/values.schema.json` from the top-level keys of `values.yaml`, the dependencies in `Chart.yaml` and `moved-keys.yaml`. Run `python3 tests/values_schema.py` after changing any of them; `test_values_schema.py` fails when the committed file differs, and covers what the schema refuses and accepts. `test_ci_values.py` lints and renders the chart with every file in `charts/ilm/ci/` and checks that none has an old key. `test_notes.py` renders the install notes. `test_docs.py` checks that the upgrading note names every key of `moved-keys.yaml`.
 
 `edge-requests.yaml` lists requests with the backend and the address that each must reach, for the routes on the page [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes). `test_edge_requests.py` checks that the routes the chart renders for Kong give these answers. When a route changes, change the page too.
 
@@ -24,7 +24,8 @@ The normal CI suite checks existing-Secret key schemas, suppression, composition
 
 1. installs the published chart (`--from-version`) with that file;
 2. upgrades to the chart of the tree with the same file. The chart must refuse it with an error that names `image` and its new place `core.image`, and the refused upgrade must leave no new revision and no changed object;
-3. converts the file with `charts/ilm/migrate-values.py` and upgrades again. It fails when an object of the release was recreated or its selector or cluster IP changed; objects that the new chart no longer has are only listed;
-4. runs `helm test`, rolls back to the first revision and uninstalls.
+3. converts the file with `charts/ilm/migrate-values.py` and, for each entry of `REFUSED_SETTINGS`, upgrades with a copy that has this setting. The chart must refuse it in the same way, with an error that names the key;
+4. upgrades with the converted file. It fails when an object of the release was recreated or its selector or cluster IP changed; objects that the new chart no longer has are only listed;
+5. runs `helm test`, rolls back to the first revision and uninstalls.
 
-`check_pr.yml` runs it on kind with Helm 3 and Helm 4. After the release of 2.22.0, raise the default of `--from-version`, remove step 2 and the conversion, and replace the old-layout file with one in the new layout: the published chart then refuses the old layout, so the script installs and upgrades with the same file.
+`check_pr.yml` runs it on kind with Helm 3 and Helm 4. After the release of 2.22.0, raise the default of `--from-version`, remove steps 2 and 3, and replace the old-layout file with one in the new layout: the published chart then refuses the old layout, so the script installs and upgrades with the same file.

@@ -152,7 +152,9 @@ class FlowTest(unittest.TestCase):
     def test_upgrades_from_a_copy_of_the_chart(self):
         self.run_main()
         _, build, refused, upgraded = self.helm_commands()[:4]
-        self.assertEqual([refused[3], upgraded[3]], [build[3]] * 2)
+        chart = build[3]
+        self.assertEqual(refused[3], chart)
+        self.assertEqual(upgraded[3], chart)
         self.assertFalse(Path(build[3]).is_relative_to(upgrade.ROOT))
 
     def test_only_the_last_upgrade_has_the_converted_values(self):

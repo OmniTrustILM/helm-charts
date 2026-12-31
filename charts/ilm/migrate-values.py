@@ -330,7 +330,7 @@ class Converter:
         """Move an entry. Where both places have a value, the one at the new place stays."""
         value, present = self.file.get(old), self.file.get(new)
         if value and isinstance(value, dict) and present and isinstance(present, dict):
-            for key in list(value):
+            for key in value:
                 self._move((*old, key), (*new, key))
             return
         if present is not MISSING and present is not None and present not in ('', {}):

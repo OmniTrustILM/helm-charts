@@ -1,0 +1,122 @@
+{{- /*
+Return the registrations as a JSON list of strings: the name, the interface version and the body of the request.
+*/}}
+{{- define "ilm.registerConnectors.requests" -}}
+{{- $requests := list -}}
+{{- range list
+  (list "commonCredentialProvider" "common-credential-provider-service" "Common-Credential-Connector" "v1")
+  (list "commonCredentialProvider" "common-credential-provider-service" "Common-Credential-Connector-v2" "v2")
+  (list "externalAuthorityProvider" "external-authority-provider-service" "External-Authority-Provider" "v1")
+  (list "cryptosenseDiscoveryProvider" "cryptosense-discovery-provider-service" "Cryptosense-Discovery-Provider" "v1")
+  (list "x509ComplianceProvider" "x509-compliance-provider-service" "X509-Compliance-Provider" "v1")
+  (list "networkDiscoveryProvider" "network-discovery-provider-service" "Network-Discovery-Provider-v2" "v2")
+  (list "keystoreEntityProvider" "keystore-entity-provider-service" "Keystore-Entity-Provider" "v1")
+  (list "softwareCryptographyProvider" "software-cryptography-provider-service" "Software-Cryptography-Provider" "v1")
+  (list "softwareCryptographyProvider" "software-cryptography-provider-service" "Software-Cryptography-Provider-v2" "v2")
+  (list "pyAdcsConnector" "pyadcs-connector-service" "PyADCS-Connector" "v1")
+  (list "otpkiConnector" "otpki-connector-service" "OTPKI-Connector" "v2")
+  (list "hashicorpVaultConnector" "hashicorp-vault-connector-service" "HashiCorp-Vault-Connector" "v1")
+  (list "hashicorpVaultConnector" "hashicorp-vault-connector-service" "HashiCorp-Vault-Connector-v2" "v2")
+  (list "emailNotificationProvider" "email-notification-provider-service" "Email-Notification-Provider" "v1")
+  (list "ctLogsDiscoveryProvider" "ct-logs-discovery-provider-service" "CT-Logs-Discovery-Provider" "v1")
+  (list "webhookNotificationProvider" "webhook-notification-provider-service" "Webhook-Notification-Provider" "v1")
+  (list "timestampFormattingConnector" "timestamp-formatting-connector-service" "Timestamp-Formatting-Connector" "v2")
+-}}
+{{- $values := index $.Values (index . 0) -}}
+{{- if $values.enabled -}}
+{{- $name := index . 2 -}}
+{{- $version := index . 3 -}}
+{{- $body := dict "name" $name "url" (printf "http://%s:%v" (index . 1) $values.service.port) "authType" "none" -}}
+{{- if eq $version "v2" -}}
+{{- $body = merge $body (dict "version" "v2" "customAttributes" list) -}}
+{{- end -}}
+{{- $requests = append $requests (printf "%s %s %s" $name $version (toJson $body)) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $requests -}}
+{{- end -}}
+
+{{- define "ilm.registerConnectors.pod" -}}
+metadata:
+  labels:
+    # NetworkPolicies of the connectors select the pod by this label, because the name of the job changes.
+    app.kubernetes.io/component: register-connectors
+    app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+spec:
+  {{- include "ilm.imagePullSecrets" . | indent 2 }}
+  restartPolicy: Never
+  {{- include "ilm.jobs.placement" . | indent 2 }}
+  containers:
+    - name: register-connectors
+      image: {{ include "ilm.curl.image" . }}
+      imagePullPolicy: {{ .Values.core.curl.image.pullPolicy }}
+      {{- if .Values.core.curl.image.command }}
+      command: {{- include "ilm.curl.image.command" . | nindent 8 }}
+      {{- else }}
+      {{- /*
+      The job also runs on upgrade, to register the connectors enabled since and the interfaces a connector has
+      gained. Core calls a connector before it registers it, and refuses a name, or a URL and version, it already
+      holds with 409. Any other answer is temporary during a rollout, so the job repeats the open requests in rounds,
+      in which every connector has its turn. It stops after about 40 minutes, because a migration can hold the start of
+      Core for about 30. What it could not register is registered by the next upgrade or by hand.
+      */}}
+      command:
+      - /bin/sh
+      - -c
+      - |
+        set --{{ range include "ilm.registerConnectors.requests" . | fromJsonArray }} \
+          '{{ . }}'{{ end }}
+        deadline=$(( $(date +%s) + 2400 ))
+        last=
+        while [ $# -gt 0 ]; do
+          [ "$(date +%s)" -lt "$deadline" ] || last=1
+          for request in "$@"; do
+            shift
+            answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
+              --header 'content-type: application/json' --data "${request##* }" \
+              "http://core-service:{{ .Values.core.service.port }}/api/$(echo "$request" | cut -d ' ' -f 2)/connector/register" 2>&1)
+            case "$(echo "$answer" | tail -n 1)" in
+              2??) echo "Registered: $request" ;;
+              409) echo "Already registered: $request" ;;
+              *)
+                if [ "$last" ]; then
+                  echo "Not registered: $request"
+                  echo "$answer"
+                else
+                  set -- "$@" "$request"
+                fi ;;
+            esac
+          done
+          [ $# -eq 0 ] || { echo "Open: $#, last answer: $answer"; sleep 5; }
+        done
+      {{- end }}
+      {{- if .Values.core.curl.image.args }}
+      args: {{- include "ilm.curl.image.args" . | nindent 8 }}
+      {{- end }}
+{{- end -}}
+
+{{- /*
+The platform runs without its connectors, so their registration must not fail the release. The job is not a hook,
+because Helm waits for a hook and fails the release when its pod cannot start. A job cannot be changed, so its name
+has a hash of the revision and the pod; the next upgrade removes the previous one. Argo CD would wait for the job
+before it runs the hooks of this chart, which the annotation prevents.
+
+The job waits for Core, so there is none when Core is scaled to zero.
+*/}}
+{{- if and .Values.registerConnectors (or .Values.core.autoscaling.enabled (gt (float64 (include "ilm.core.effectiveReplicaCount" .)) 0.0)) }}
+{{- $pod := include "ilm.registerConnectors.pod" . }}
+{{- $hash := printf "%d %s" (int64 .Release.Revision) $pod | sha256sum | trunc 8 }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "{{ .Release.Name | trunc 34 | trimAll "-." }}-register-connectors-{{ $hash }}"
+  labels:
+    {{- include "ilm.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipHealthCheck=true
+spec:
+  template:
+    {{- $pod | nindent 4 }}
+{{- end }}

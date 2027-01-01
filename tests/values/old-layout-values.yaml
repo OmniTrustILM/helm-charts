@@ -44,7 +44,7 @@ global:
       5jpC0vE01lJDVA==
       -----END CERTIFICATE-----
 
-# The published chart does not read this key. The chart of the tree needs it, because the values hold the test CA.
+# The values hold the test CA, which the chart accepts only with the demo on.
 core:
   demo:
     enabled: true

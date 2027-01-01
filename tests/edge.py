@@ -114,8 +114,15 @@ def send(port, request):
 def wait_for_route(port, request):
     """Traefik takes a route some time after it accepted it."""
     deadline = time.monotonic() + TIMEOUT
-    while send(port, request)[0].get('status') and time.monotonic() < deadline:
+    while time.monotonic() < deadline:
+        try:
+            last = send(port, request)[0]
+            if 'backend' in last:
+                return
+        except (OSError, http.client.HTTPException) as error:
+            last = error
         time.sleep(1)
+    raise RuntimeError(f'Traefik did not serve the route within {TIMEOUT} seconds, last answer to {request}: {last!r}')
 
 
 def check(port):

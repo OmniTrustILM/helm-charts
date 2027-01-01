@@ -62,6 +62,13 @@ class DemoIdentityTest(unittest.TestCase):
             with self.subTest(key=key):
                 self.assert_refused({**own, key: certificate}, f'{key} holds a test certificate')
 
+    def test_test_certificates_of_a_component_are_refused(self):
+        own = {**OFF, TRUST: 'own CA', ADMINISTRATOR: 'own administrator'}
+        for key in ('authService.trusted.certificates', 'pyAdcsConnector.trusted.certificates'):
+            with self.subTest(key=key):
+                self.assert_refused({**own, key: f'own CA\n{TEST_CA}'}, f'{key} holds a test certificate')
+        render('ilm', values_with({**DEMO, 'authService.trusted.certificates': TEST_CA}))
+
 
 def reads(pod, secret):
     """Whether a container of the pod mounts the Secret or has an environment variable with its key ca.crt."""

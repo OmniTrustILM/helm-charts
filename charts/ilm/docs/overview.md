@@ -57,7 +57,7 @@ The list of trusted certificates is need for the installation of the ILM using H
 
 Set `core.registerAdmin.admin.certificate` to the PEM certificate of the first administrator, and add its CA to the trusted certificates. To let the chart issue the certificate instead, set `core.registerAdmin.source: generated`.
 
-To try ILM without certificates of your own, set `core.demo.enabled: true`. This uses a test CA and a test administrator whose private keys are public, so never use it in production.
+To try ILM without certificates of your own, set `core.demo.enabled: true`. This uses a test CA and a test administrator whose private keys are public, so never use it in production. Leave out the argument `--set-file` in the commands below.
 
 **Install ILM**
 

@@ -90,6 +90,16 @@ empty annotation is a decision to leave it out.
 {{- end -}}
 
 {{/*
+Fail when a component has a test certificate in its own trusted certificates. Core checks its own and the global ones.
+*/}}
+{{- define "ilm.validate.testCertificates" -}}
+{{- range $name, $_ := omit .Values "core" "global" -}}
+{{- $key := printf "%s.trusted.certificates" $name -}}
+{{- include "core.refuseTestCertificates" (list $.Subcharts.core $key (include "ilm.validate.lookup" (list $.Values $key) | fromJson).value) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The checks that need the values of more than one chart.
 */}}
 {{- define "ilm.validate.platform" -}}

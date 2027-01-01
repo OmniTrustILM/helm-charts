@@ -47,7 +47,7 @@ class NotesTest(unittest.TestCase):
     def test_path_of_the_ui_is_the_one_of_the_gateway(self):
         path = {'apiGateway.backend.fe.service.baseUrl': '/ui'}
         self.assertIn('http://127.0.0.1:8080/ui/ ', self.notes(path))
-        self.assertIn('  https://ilm.example.invalid/ui/\n', self.notes({**path, 'ingress.enabled': True}))
+        self.assertIn('  https://ilm.example.invalid/ui/\n', self.notes({**path, 'ingress.enabled': True, 'ingress.class': 'traefik'}))
 
 
 if __name__ == '__main__':

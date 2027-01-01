@@ -1,7 +1,8 @@
 """Upgrade a running release from the published chart to the chart of the tree and check that its objects survive.
 
 The chart of the tree must refuse the values of the published chart without a change to the release, and take them once
-they are converted. It must also refuse each variant of the converted values that has one setting it no longer takes.
+they are converted. It must also refuse each variant of the converted values with one setting that it no longer takes, or
+without one that it now needs.
 """
 import argparse
 import json
@@ -25,9 +26,15 @@ SELECTOR_KINDS = ('Deployment', 'StatefulSet', 'DaemonSet', 'Service')
 LAST_EVENTS = 40
 # The key image with its new place in an error, in the form of the schema or of the template check
 OLD_LAYOUT_ERROR = r'\bimage\b.*\bmoved to core\.image\b'
-# Settings that the converted values must not have, each with what the error must say
+# In place of a value: the key is taken out
+NO_VALUE = object()
+AUTH_TLS_SECRET = 'nginx.ingress.kubernetes.io/auth-tls-secret'
+# Changes of the converted values that the chart must refuse: the path, the value and what the error must say
 REFUSED_SETTINGS = (
-    ('apiGateway.autoscaling.minReplicas', 2, r'\bapiGateway[./]autoscaling[./]minReplicas\b.*\bremoved, '),
+    (('apiGateway', 'autoscaling', 'minReplicas'), 2,
+     r'\bapiGateway[./]autoscaling[./]minReplicas\b.*\bremoved, '),
+    (('ingress', 'class'), NO_VALUE, r'\brequires ingress\.class\b.*\bdefault was nginx\b'),
+    (('ingress', 'annotations', AUTH_TLS_SECRET), NO_VALUE, rf'(?m)^ *{re.escape(AUTH_TLS_SECRET)}: '),
 )
 
 
@@ -116,13 +123,17 @@ def convert_values(args, chart, directory):
 
 
 def change_values(values, path, value, directory):
-    """Write a copy of the values file with another value at the dotted path."""
+    """Write a copy of the values file with another value at the path, or without the key."""
     changed = yaml.safe_load(values.read_text()) or {}
-    *parents, key = path.split('.')
+    *parents, key = path
     node = changed
     for parent in parents:
         node = node.setdefault(parent, {})
-    node[key] = value
+    if value is NO_VALUE:
+        # A missing key is an error here: the variant would be the converted file itself.
+        del node[key]
+    else:
+        node[key] = value
     file = directory / 'refused-values.yaml'
     file.write_text(yaml.safe_dump(changed))
     return file
@@ -176,7 +187,8 @@ def test_upgrade(args):
         check_values_are_refused(args, chart, before, 'the old values', ROOT / args.values, OLD_LAYOUT_ERROR)
         converted = convert_values(args, chart, Path(tmp))
         for path, value, expected in REFUSED_SETTINGS:
-            check_values_are_refused(args, chart, before, f'{path} in the converted values',
+            preposition = 'without' if value is NO_VALUE else 'with'
+            check_values_are_refused(args, chart, before, f'the converted values {preposition} {".".join(path)}',
                                      change_values(converted, path, value, Path(tmp)), expected)
         log(f'==> Upgrade to {args.chart} with the converted values')
         run(*upgrade_command(args, chart, converted))

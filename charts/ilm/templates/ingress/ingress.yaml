@@ -20,7 +20,6 @@ metadata:
   labels:
     {{- include "ilm.labels" . | nindent 4 }}
   annotations:
-    kubernetes.io/ingress.class: {{ .Values.ingress.class }}
   {{- if or (eq .Values.ingress.certificate.source "internal") (eq .Values.ingress.certificate.source "letsencrypt") }}
     {{- $certmanagerVer :=  split "." .Values.certManager.version -}}
     {{- if or (.Capabilities.APIVersions.Has "certmanager.k8s.io/v1alpha1") (and (gt (len $certmanagerVer._0) 0) (eq (int $certmanagerVer._0) 0) (lt (int $certmanagerVer._1) 11)) }}
@@ -32,10 +31,17 @@ metadata:
   {{- end }}
   {{- with .Values.ingress.annotations }}
     {{- range $key, $val := . }}
-    {{ $key }}: {{ tpl $val $ | quote }}
+    {{- if not (kindIs "invalid" $val) }}
+    {{- with tpl $val $ }}
+    {{ $key }}: {{ . | quote }}
+    {{- end }}
+    {{- end }}
     {{- end }}
   {{- end }}
 spec:
+  {{- if semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion }}
+  ingressClassName: {{ .Values.ingress.class | quote }}
+  {{- end }}
   tls:
     - hosts:
       - {{ $hostName }}

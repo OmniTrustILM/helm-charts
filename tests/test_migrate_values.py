@@ -14,6 +14,7 @@ from test_core_chart_move import BASELINE_COMMIT
 from values_converter import KEYS, convert, migrate_values
 
 OLD_LAYOUT = ROOT / 'tests' / 'values' / 'old-layout-values.yaml'
+FORMER_ANNOTATIONS = next(entry['value'] for entry in KEYS['former_defaults'] if entry['key'] == 'ingress.annotations')
 AUTOSCALING_REASON = ('no template read it; autoscaling.enabled only leaves the replicas to an autoscaler of your own')
 
 
@@ -73,6 +74,7 @@ class ValuesFilesTest(ConverterTest):
         for moved in ('image', 'additionalEnv'):
             del old[moved]
         del old['provisioningRabbitMq']['enabled']
+        old['ingress'].update({'class': 'nginx', 'annotations': FORMER_ANNOTATIONS})
         self.assertEqual(old, new)
 
 
@@ -323,7 +325,7 @@ class RulesTest(ConverterTest):
             ''')
 
     def test_a_row_can_rename_the_key(self):
-        keys = {'moved': [{'old': 'size', 'new': 'core.width'}], 'removed': [], 'paired': []}
+        keys = {'moved': [{'old': 'size', 'new': 'core.width'}], 'removed': [], 'paired': [], 'former_defaults': []}
         converter = migrate_values.Converter('# in pixels\nsize: 3\n', keys)
         self.assertEqual('core:\n  # in pixels\n  width: 3\n', ''.join(converter.file.lines))
 
@@ -375,6 +377,47 @@ class RulesTest(ConverterTest):
         text = 'nodeSelector:\n  disktype: ssd\ntolerations: []\naffinity: {}\n'
         self.assert_converted(text, text)
 
+    def test_ingress_gets_its_former_defaults(self):
+        self.assert_converted('''\
+            ingress:
+              enabled: true
+
+            hostName: a
+            ''', '''\
+            ingress:
+              enabled: true
+              class: nginx
+              annotations:
+                nginx.ingress.kubernetes.io/backend-protocol: HTTP
+                nginx.ingress.kubernetes.io/auth-tls-verify-client: optional
+                nginx.ingress.kubernetes.io/auth-tls-secret: '{{ .Release.Namespace }}/trusted-certificates'
+                nginx.ingress.kubernetes.io/auth-tls-verify-depth: '3'
+                nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: 'true'
+                nginx.ingress.kubernetes.io/proxy-buffer-size: 256k
+
+            hostName: a
+            ''')
+
+    def test_ingress_keeps_its_own_class_and_annotations(self):
+        depth = 'nginx.ingress.kubernetes.io/auth-tls-verify-depth'
+        for own in ({depth: '5'}, {depth: ''}, {depth: None}, {'own/annotation': 'x'}, {}):
+            with self.subTest(annotations=own):
+                old = {'ingress': {'enabled': True, 'class': 'nginx-internal', 'annotations': own}}
+                new = yaml.safe_load(convert(yaml.safe_dump(old)))
+                self.assertEqual({'enabled': True, 'class': 'nginx-internal',
+                                  'annotations': {**FORMER_ANNOTATIONS, **own}}, new['ingress'])
+
+    def test_null_took_the_defaults_away_and_is_kept(self):
+        text = 'ingress:\n  enabled: true\n  class:\n  annotations:\n'
+        self.assertEqual(text, convert(text))
+
+    def test_ingress_that_is_not_on_is_not_changed(self):
+        for text in ('ingress:\n  enabled: false\n', 'ingress:\n  enabled: ""\n', 'ingress:\n  enabled:\n',
+                      'ingress:\n  class: traefik\n', 'ingress:\n', 'hostName: a\n'):
+            with self.subTest(text=text):
+                self.assertEqual((0, '', ''), self.run_on(text, '--check'))
+                self.assertEqual(text, convert(text))
+
     def test_templates_that_read_values_give_a_warning(self):
         code, output, messages = self.run_on('''\
             additionalEnv:
@@ -407,6 +450,16 @@ class CommandLineTest(ConverterTest):
         code, output, _ = self.run_on('authService:\n  service:\n    port: 8080\n', '--check')
         self.assertEqual(1, code)
         self.assertEqual('authService.service.port copied to core.platform.authService.port, both have to be set\n', output)
+
+    def test_check_lists_the_former_defaults_that_the_file_needs(self):
+        code, output, _ = self.run_on('ingress:\n  enabled: true\n', '--check')
+        self.assertEqual(1, code)
+        self.assertEqual(['ingress.class set to its former default',
+                          'ingress.annotations set to its former default'], output.splitlines())
+        code, output, _ = self.run_on('ingress: {enabled: true, class: nginx, annotations: {a: b}}\n', '--check')
+        self.assertEqual(1, code)
+        self.assertEqual([f'ingress.annotations.{key} set to its former default' for key in FORMER_ANNOTATIONS],
+                         output.splitlines())
 
     def test_new_paths(self):
         expected = {
@@ -473,7 +526,7 @@ class CommandLineTest(ConverterTest):
         self.assertIn('autoscaling (line 1) is shared', messages)
 
     def test_old_key_that_is_left_is_an_error(self):
-        keys = {'moved': [{'old': 'b', 'new': 'c'}, {'old': 'a', 'new': 'b'}], 'removed': [], 'paired': []}
+        keys = {'moved': [{'old': 'b', 'new': 'c'}, {'old': 'a', 'new': 'b'}], 'removed': [], 'paired': [], 'former_defaults': []}
         with self.assertRaisesRegex(migrate_values.ConversionError, 'b is still in the result'):
             migrate_values.Converter('b: 1\na: 2\n', keys)
 

@@ -56,6 +56,11 @@ additionalEnv:
     - name: OTEL_SDK_DISABLED
       value: "false"
 
+ingress:
+  enabled: true
+  certificate:
+    source: external
+
 authService:
   image:
     tag: develop-latest

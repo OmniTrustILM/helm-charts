@@ -40,13 +40,31 @@ class AllowedChange:
     objects: frozenset
     path: tuple
 
-    def covers(self, key, path, old, new):
+    def covers(self, key, difference, _):
+        path, old, new = difference
         return key in self.objects and path == self.path and ABSENT not in (old, new)
+
+
+@dataclass(frozen=True)
+class AllowedMove:
+    """A field of the given objects that goes while another one comes with the same value."""
+    objects: frozenset
+    old_path: tuple
+    new_path: tuple
+
+    def covers(self, key, difference, differences_of_object):
+        path, old, new = difference
+        value = old if path == self.old_path else new
+        both = ((self.old_path, value, ABSENT), (self.new_path, ABSENT, value))
+        return key in self.objects and difference in both and all(half in differences_of_object for half in both)
 
 
 POD_ANNOTATIONS = ('spec', 'template', 'metadata', 'annotations')
 # The fields of the other objects that may differ with every values file.
-ALLOWED_CHANGES = ()
+ALLOWED_CHANGES = (
+    AllowedMove(frozenset({('Ingress', 'czertainly-develop-platform-core')}),
+                ('metadata', 'annotations', 'kubernetes.io/ingress.class'), ('spec', 'ingressClassName')),
+)
 # The gateway hashes its configuration with the header of the global values, which did not hold it before.
 GATEWAY_CHECKSUM = AllowedChange(frozenset({('Deployment', 'api-gateway-deployment')}),
                                  (*POD_ANNOTATIONS, 'checksum/config'))
@@ -150,8 +168,9 @@ def allowed_changes(values):
 
 def unexpected_changes(before, after, allowed=ALLOWED_CHANGES):
     for key in sorted(before.keys() & after.keys()):
-        for path, old, new in differences(before[key], after[key]):
-            if not any(change.covers(key, path, old, new) for change in allowed):
+        found = list(differences(before[key], after[key]))
+        for path, old, new in found:
+            if not any(change.covers(key, (path, old, new), found) for change in allowed):
                 yield f'{"/".join(key)} {".".join(map(str, path))}: {str(old)[:200]!r} -> {str(new)[:200]!r}'
 
 
@@ -208,6 +227,24 @@ class ComparisonTest(unittest.TestCase):
         gone = {'spec': {'template': {'metadata': {'annotations': {}}}}}
         for before, after in ((there, gone), (gone, there)):
             self.assertEqual(1, len(list(unexpected_changes({key: before}, {key: after}, (GATEWAY_CHECKSUM,)))))
+
+    def test_a_field_that_may_move_has_to_keep_its_value(self):
+        key = ('Ingress', 'a')
+        move = AllowedMove(frozenset({key}), ('old',), ('new',))
+        cases = {
+            'moved': ({'old': 'x'}, {'new': 'x'}, 0),
+            'moved with another value': ({'old': 'x'}, {'new': 'y'}, 2),
+            'gone': ({'old': 'x'}, {}, 1),
+            'come': ({}, {'new': 'x'}, 1),
+            'changed': ({'old': 'x'}, {'old': 'y'}, 1),
+            'moved back': ({'new': 'x'}, {'old': 'x'}, 2),
+            'moved beside another change': ({'old': 'x', 'b': 1}, {'new': 'x', 'b': 2}, 1),
+        }
+        for name, (old, new, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(expected, len(list(unexpected_changes({key: old}, {key: new}, (move,)))))
+        self.assertEqual(2, len(list(unexpected_changes({('Ingress', 'b'): {'old': 'x'}},
+                                                        {('Ingress', 'b'): {'new': 'x'}}, (move,)))))
 
     def test_selectors_and_pod_labels_may_not_change(self):
         old, new = ({'spec': {'selector': {'matchLabels': {'app.kubernetes.io/version': version}},

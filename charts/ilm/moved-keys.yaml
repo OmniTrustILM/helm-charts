@@ -1,6 +1,6 @@
 # The values that changed their place. This list is the only source: migrate-values.py converts values files with it,
 # and values.schema.json, which is generated from it, and templates/_validate.tpl refuse the old keys. The template also
-# refuses paired values that differ.
+# refuses paired values that differ and an Ingress that lacks a former default.
 # Every path is written as in `--set`.
 converter: migrate-values.py
 note: https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values
@@ -89,3 +89,17 @@ paired:
   - {value: provisioningRabbitMq.service.port, copy: core.platform.provisioningRabbitMq.port}
   - {value: keycloakInternal.service.port, copy: core.platform.keycloakInternal.port}
   - {value: provisioningRabbitMq.bootstrap.security.enabled, copy: core.platform.provisioningRabbitMq.securityEnabled}
+
+# Defaults that the chart no longer sets. They applied while the key under `when` was true. A map holds one default for
+# each of its keys.
+former_defaults:
+  - {key: ingress.class, value: nginx, when: ingress.enabled}
+  - key: ingress.annotations
+    when: ingress.enabled
+    value:
+      nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+      nginx.ingress.kubernetes.io/auth-tls-verify-client: "optional"
+      nginx.ingress.kubernetes.io/auth-tls-secret: "{{ .Release.Namespace }}/trusted-certificates"
+      nginx.ingress.kubernetes.io/auth-tls-verify-depth: "3"
+      nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true"
+      nginx.ingress.kubernetes.io/proxy-buffer-size: "256k"

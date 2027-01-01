@@ -316,6 +316,10 @@ class Converter:
             self._remove_key(entry['old'], entry['reason'])
         for pair in keys['paired']:
             self._copy_key(pair['value'], pair['copy'])
+        for default in keys['former_defaults']:
+            switch = self.file.get(split_path(default['when']))
+            if switch is not MISSING and switch:
+                self._set_default(split_path(default['key']), default['value'])
         self._check_result(keys)
 
     def _check_removals_after_moves(self, keys):
@@ -370,6 +374,16 @@ class Converter:
             path = split_path(copy)
             self.file.insert(path, dump({path[-1]: value}), self.file.root_line(split_path(source)))
             self.changes.append(f'{source} copied to {copy}, both have to be set')
+
+    def _set_default(self, path, default):
+        """Write a former default where the file has no value. Null took the default away, so it stays."""
+        present = self.file.get(path)
+        if present is MISSING:
+            self.file.insert(path, dump({path[-1]: default}), self.file.root_line(path))
+            self.changes.append(f'{".".join(path)} set to its former default')
+        elif isinstance(present, dict) and isinstance(default, dict):
+            for key, value in default.items():
+                self._set_default((*path, key), value)
 
 
 def template_warnings(node, path=''):

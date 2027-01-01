@@ -66,7 +66,7 @@ empty annotation is a decision to leave it out.
 {{- define "ilm.validate.ingress" -}}
 {{- if .Values.ingress.enabled -}}
 {{- if not (hasKey .Subcharts "apiGateway") -}}
-{{- fail (printf "\n\ningress.enabled (true) requires global.apiGateway.enabled: an Ingress cannot rewrite paths, so it can only send everything to the API gateway. Set ingress.enabled to false and route the public paths yourself, see %s\n" (include "ilm.routesPage" .)) -}}
+{{- fail (printf "\n\ningress.enabled (true) requires global.apiGateway.enabled: an Ingress cannot rewrite paths, so it can only send everything to the API gateway. Set ingress.enabled to false and route the public paths with gatewayApi.enabled or with an edge of your own, see %s\n" (include "ilm.routesPage" .)) -}}
 {{- end -}}
 {{- $keys := .Files.Get "moved-keys.yaml" | fromYaml -}}
 {{- $former := dict -}}
@@ -89,6 +89,22 @@ empty annotation is a decision to leave it out.
 {{- fail (printf "\n\ningress.class is %s, and ingress.annotations lacks these annotations, which were defaults before:\n\n%s\n\nSet each of them. An empty value leaves the annotation out.\n\n%s\n" $class (join "\n" $lines) $help) -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Fail when the HTTPRoute is on without a Gateway, which would route nothing, or without a host name.
+*/}}
+{{- define "ilm.validate.gatewayApi" -}}
+{{- $gatewayApi := .Values.gatewayApi | default dict -}}
+{{- if not (or (kindIs "bool" $gatewayApi.enabled) (kindIs "invalid" $gatewayApi.enabled)) -}}
+{{- fail (printf "gatewayApi.enabled must be true or false without quotes, not %s: a template takes every text as true" (toJson $gatewayApi.enabled)) -}}
+{{- end -}}
+{{- if and $gatewayApi.enabled (not (or $gatewayApi.hostnames .Values.global.hostName .Values.hostName)) -}}
+{{- fail "gatewayApi.enabled (true) requires a host name: set global.hostName or gatewayApi.hostnames" -}}
+{{- end -}}
+{{- if and $gatewayApi.enabled (not $gatewayApi.parentRefs) -}}
+{{- fail (printf "\n\ngatewayApi.enabled (true) requires gatewayApi.parentRefs, the Gateway that the HTTPRoute attaches to. The chart creates no Gateway, see %s\n" (include "ilm.routesPage" .)) -}}
 {{- end -}}
 {{- end -}}
 

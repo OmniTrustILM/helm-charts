@@ -3,4 +3,5 @@
 {{- include "ilm.validate.pairedKeys" . -}}
 {{- include "ilm.validate.platform" . -}}
 {{- include "ilm.validate.ingress" . -}}
+{{- include "ilm.validate.gatewayApi" . -}}
 {{- include "ilm.validate.testCertificates" . -}}

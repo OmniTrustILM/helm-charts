@@ -1,8 +1,12 @@
 {{- $hostName := pluck "hostName" .Values.global .Values | compact | first }}
 {{- if not (hasKey .Subcharts "apiGateway") }}
+{{- if (.Values.gatewayApi).enabled }}
+1. The API gateway is off (global.apiGateway.enabled: false). The HTTPRoute {{ include "ilm.fullname" . }} sends the public paths from your Gateway to the services.
+{{- else }}
 1. The API gateway is off (global.apiGateway.enabled: false), and the chart creates no other route from outside.
 
-  Route the public paths to the services yourself, see {{ include "ilm.routesPage" . }}
+  Set gatewayApi.enabled to true to route the public paths from a Gateway of yours, or route them yourself, see {{ include "ilm.routesPage" . }}
+{{- end }}
 {{- if .Values.global.mcp.enabled }}
 {{- $policy := .Values.mcpServer.networkPolicy }}
 {{- if and $policy.enabled (eq (toJson $policy.ingress) `[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"api-gateway"}}}]`) }}
@@ -42,6 +46,10 @@ The administrator UI is off (global.feAdministrator.enabled: false). The address
 
   You need a valid certificate to be provided in the X-APP-CERTIFICATE header.
 {{- end }}
+{{- end }}
+{{- if (.Values.gatewayApi).enabled }}
+
+  Your Gateway must remove the header {{ include "ilm.clientCertHeader" . }} that a caller sends, and set it only from the TLS handshake. Otherwise a caller can sign in with the certificate of somebody else. See {{ include "ilm.routesPage" . }}
 {{- end }}
 
 {{ if include "ilm.registerAdmin.hook" . }}

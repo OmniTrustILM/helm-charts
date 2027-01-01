@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from helm_render import _render_path, chart_path, object_by_name
+from test_gateway_api import DIRECT, ON
 from test_ui_gateway_switches import GATEWAY, ROUTES_PAGE, UI
 from test_value_checks import values_with
 
@@ -70,6 +71,26 @@ class NotesTest(unittest.TestCase):
                 self.assertIn(ROUTES_PAGE, text)
                 self.assertNotIn('api-gateway', text)
         self.assertNotIn(ROUTES_PAGE, self.notes({}))
+
+    def test_gateway_off_names_the_route_of_the_chart(self):
+        created, missing = 'The HTTPRoute czertainly-develop-platform-core sends', 'the chart creates no other route'
+        text = self.notes({GATEWAY: False})
+        self.assertIn(missing, text)
+        self.assertIn('Set gatewayApi.enabled to true', text)
+        text = self.notes(DIRECT)
+        self.assertIn(created, text)
+        self.assertNotIn(missing, text)
+
+    def test_route_of_the_chart_needs_a_gateway_that_sets_the_certificate_header(self):
+        warning = 'Your Gateway must remove the header {} that a caller sends'
+        for settings in (ON, DIRECT):
+            with self.subTest(settings=settings):
+                text = self.notes(settings)
+                self.assertIn(warning.format('ssl-client-cert'), text)
+                self.assertIn(ROUTES_PAGE, text)
+        self.assertIn(warning.format('X-Cert'), self.notes({**ON, 'global.auth.header.certificate': 'X-Cert'}))
+        for settings in ({}, {GATEWAY: False}):
+            self.assertNotIn('Your Gateway must', self.notes(settings))
 
     def test_gateway_off_names_the_network_policy_that_admits_only_the_gateway(self):
         key = 'mcpServer.networkPolicy.ingress'

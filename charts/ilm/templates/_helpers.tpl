@@ -275,3 +275,86 @@ The page that lists the public paths and what the edge must do on them.
 {{- define "ilm.routesPage" -}}
 https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes
 {{- end -}}
+
+{{/*
+The rules of the HTTPRoute. With the API gateway everything goes to it. Without it each public path goes to its service;
+the page of ilm.routesPage lists the same paths.
+
+Only the MCP rule removes the client certificate header: Core reads it, and a filter on the rules of Core would also
+remove the one that the Gateway has set.
+*/}}
+{{- define "ilm.gatewayApi.rules" -}}
+{{- if hasKey .Subcharts "apiGateway" }}
+- matches:
+    - path: {type: PathPrefix, value: /}
+  backendRefs:
+    - {name: api-gateway-service, port: {{ .Values.apiGateway.service.consumer.port }}}
+{{- else }}
+{{- $core := printf "{name: core-service, port: %v}" .Values.core.service.port }}
+- matches:
+    - path: {type: PathPrefix, value: /api}
+  backendRefs:
+    - {{ $core }}
+{{- $est := dict "path" "/.well-known/est" "target" "/api/v1/protocols/.well-known/est" }}
+{{- /* A rule that replaces a prefix can have only one match, so EST has a rule for each method. */}}
+{{- range list
+      (dict "path" "/login" "target" "/api/login")
+      (dict "path" "/logout" "target" "/api/logout")
+      (dict "path" "/.well-known/oauth-protected-resource/api" "target" "/api/.well-known/oauth-protected-resource/api")
+      (merge (dict "method" "GET") $est)
+      (merge (dict "method" "POST") $est) }}
+- matches:
+    - path: {type: PathPrefix, value: {{ .path }}}
+      {{- with .method }}
+      method: {{ . }}
+      {{- end }}
+  filters:
+    - type: URLRewrite
+      urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: {{ .target }}}}
+  backendRefs:
+    - {{ $core }}
+{{- end }}
+{{- if hasKey .Subcharts "feAdministrator" }}
+- matches:
+    - path: {type: PathPrefix, value: /administrator}
+  filters:
+    - type: URLRewrite
+      urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+  backendRefs:
+    - {name: fe-administrator-service, port: {{ .Values.feAdministrator.service.port }}}
+{{- end }}
+{{- if hasKey .Subcharts "keycloakInternal" }}
+- matches:
+    - path: {type: PathPrefix, value: /kc}
+  backendRefs:
+    - {name: keycloak-internal-service, port: {{ .Values.keycloakInternal.service.port }}}
+{{- end }}
+{{- if and (hasKey .Subcharts "messagingService") .Values.global.messaging.remoteAccess }}
+{{- $rabbitMq := printf "{name: messaging-service, port: %v}" .Values.messagingService.service.client.http.port }}
+- matches:
+    - path: {type: PathPrefix, value: /mq/}
+  backendRefs:
+    - {{ $rabbitMq }}
+{{- /* RabbitMQ answers / with a redirect to /mq/. */}}
+- matches:
+    - path: {type: Exact, value: /mq}
+  filters:
+    - type: URLRewrite
+      urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /}}
+  backendRefs:
+    - {{ $rabbitMq }}
+{{- end }}
+{{- with .Subcharts.mcpServer }}
+{{- $name := .Values.service.name | default (include "mcp-server.fullname" .) }}
+- matches:
+    - path: {type: PathPrefix, value: /mcp}
+    - path: {type: PathPrefix, value: /.well-known/oauth-protected-resource/mcp}
+    - path: {type: Exact, value: /.well-known/oauth-protected-resource}
+  filters:
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [{{ include "ilm.clientCertHeader" $ | quote }}]}
+  backendRefs:
+    - {name: {{ $name | quote }}, port: {{ .Values.service.port }}}
+{{- end }}
+{{- end }}
+{{- end -}}

@@ -51,7 +51,13 @@ Create new file called `trusted-certificates.pem` and add to the file PEM certif
 The list of trusted certificates is need for the installation of the ILM using Helm chart.
 
 > **Note**
-> Trusted certificates can be defined globally for the ILM chart and all of its sub-charts, or it can be applied only for specific sub-chart, see [global parameters](./configurable-parameters.md#global-parameters). For global, set `global.trusted.certificates`, otherwise set `core.trusted.certificates` for Core and `trusted.certificates` under the key of the sub-chart.
+> Set the trusted certificates for the whole platform in `global.trusted.certificates`, see [global parameters](./configurable-parameters.md#global-parameters).
+
+**Prepare the administrator certificate**
+
+Set `core.registerAdmin.admin.certificate` to the PEM certificate of the first administrator, and add its CA to the trusted certificates. To let the chart issue the certificate instead, set `core.registerAdmin.source: generated`.
+
+To try ILM without certificates of your own, set `core.demo.enabled: true`. This uses a test CA and a test administrator whose private keys are public, so never use it in production. Leave out the argument `--set-file` in the commands below.
 
 **Install ILM**
 

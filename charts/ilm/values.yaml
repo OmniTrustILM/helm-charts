@@ -36,6 +36,9 @@ global:
     socketTimeoutSeconds: ""
   trusted:
     certificates: ""
+    # Components without certificates of their own read the Secret trusted-certificates, also when its content comes from
+    # core.trusted.certificates. The chart always creates this Secret.
+    platformSecret: true
   httpProxy: ""
   httpsProxy: ""
   noProxy: ""

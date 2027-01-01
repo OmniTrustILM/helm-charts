@@ -44,6 +44,11 @@ global:
       5jpC0vE01lJDVA==
       -----END CERTIFICATE-----
 
+# The values hold the test CA, which the chart accepts only with the demo on.
+core:
+  demo:
+    enabled: true
+
 image:
   tag: develop-latest
   pullPolicy: Always

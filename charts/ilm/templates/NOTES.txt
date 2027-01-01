@@ -69,5 +69,14 @@
    Until you act, any replica beyond the first will start with a warning in its log and
    use a pod-IP-derived id that may collide.
 {{- end }}
+{{- if (.Values.core.demo).enabled }}
+
+!! WARNING: The demo is on (core.demo.enabled: true)
+
+   Where you set no certificate, this installation trusts the test CA and registers the test administrator.
+   Their private keys are public, so anyone who can reach it can sign in as the administrator.
+   Do not use it in production. Set global.trusted.certificates and
+   core.registerAdmin.admin.certificate to your own certificates and remove core.demo.enabled.
+{{- end }}
 
 DO NOT FORGET TO SAVE YOUR CONFIGURATION, YOU WILL NEED IT!

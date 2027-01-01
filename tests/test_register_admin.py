@@ -28,6 +28,13 @@ def render_with_secrets(setup, secrets, *, upgrade):
         shutil.copytree(chart_path('chart-lib') / 'templates', chart / 'templates')
         shutil.copy(ROOT / 'charts' / 'ilm' / 'templates' / '_helpers.tpl', chart / 'templates')
         (chart / 'Chart.yaml').write_text('apiVersion: v2\nname: ilm\nversion: 0.0.0\n')
+        # Only the named templates and the values of Core's chart, which the Secret takes its certificates from
+        core = chart / 'charts' / 'core'
+        (core / 'templates').mkdir(parents=True)
+        for file in (chart_path('core') / 'templates').glob('_*.tpl'):
+            shutil.copy(file, core / 'templates')
+        shutil.copy(chart_path('core') / 'values.yaml', core)
+        (core / 'Chart.yaml').write_text('apiVersion: v2\nname: core\nversion: 0.0.0\n')
         for name in RENDERED:
             source = (ROOT / 'charts' / 'ilm' / 'templates' / name).read_text()
             for secret in ('admin-ca-keypair', 'admin-secret'):
@@ -38,10 +45,8 @@ def render_with_secrets(setup, secrets, *, upgrade):
             (chart / 'templates' / Path(name).name).write_text(source)
         inputs = chart / 'test-values.yaml'
         inputs.write_text(yaml.safe_dump(setup))
-        core_defaults = chart / 'core-values.yaml'
-        core_defaults.write_text(yaml.safe_dump({'core': yaml.safe_load((chart_path('core') / 'values.yaml').read_text())}))
         command = [HELM, 'template', 'czertainly-develop', str(chart), '--namespace', 'czertainly-develop',
-                   '-f', str(ROOT / 'charts' / 'ilm' / 'values.yaml'), '-f', str(core_defaults), '-f', str(inputs)]
+                   '-f', str(ROOT / 'charts' / 'ilm' / 'values.yaml'), '-f', str(inputs)]
         result = subprocess.run(command + (['--is-upgrade'] if upgrade else []), capture_output=True, text=True)
     if result.returncode:
         raise AssertionError(result.stderr)
@@ -64,7 +69,7 @@ def hook_script(objects):
 def values(source='generated', enabled=True, workload='Deployment'):
     result = synthetic_values('ilm')
     result['core'] = {'registerAdmin': {'enabled': enabled, 'source': source}, 'workloadType': workload,
-                      'trusted': {'certificates': TRUSTED}}
+                      'trusted': {'certificates': TRUSTED}, 'demo': {'enabled': True}}
     return result
 
 

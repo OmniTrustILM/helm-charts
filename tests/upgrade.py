@@ -35,6 +35,8 @@ REFUSED_SETTINGS = (
      r'\bapiGateway[./]autoscaling[./]minReplicas\b.*\bremoved, '),
     (('ingress', 'class'), NO_VALUE, r'\brequires ingress\.class\b.*\bdefault was nginx\b'),
     (('ingress', 'annotations', AUTH_TLS_SECRET), NO_VALUE, rf'(?m)^ *{re.escape(AUTH_TLS_SECRET)}: '),
+    (('core', 'demo', 'enabled'), NO_VALUE,
+     r'\bglobal\.trusted\.certificates holds a test certificate\b.*\bset core\.demo\.enabled to true\b'),
 )
 
 
@@ -224,7 +226,8 @@ def parse_args(argv):
     parser.add_argument('--chart', default='charts/ilm', help='chart to upgrade to, relative to the repository root')
     parser.add_argument('--values', default='tests/values/old-layout-values.yaml',
                         help='values file for the published version, relative to the repository root; it is in the old '
-                             'layout and sets image, and the upgrade takes a converted copy')
+                             'layout, sets image and the Ingress, and has the test CA in '
+                             'global.trusted.certificates with core.demo.enabled; the upgrade takes a converted copy')
     parser.add_argument('--namespace', default='ilm-upgrade', help='existing namespace with the image pull secret')
     parser.add_argument('--release', default='ilm')
     parser.add_argument('--core-selector', default='app.kubernetes.io/name=platform-core')

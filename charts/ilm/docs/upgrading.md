@@ -51,7 +51,7 @@ The library chart `ilm-lib` is replaced by `chart-lib`, and its helpers are rena
 
 ### Changed values
 
-Values of Core moved, values that had no effect are gone, and the Ingress no longer has defaults for ingress-nginx. This applies to you if you set any key of the table below or `ingress.enabled: true`, in a values file, with `--set` or in a GitOps tool.
+Values of Core moved, values that had no effect are gone, the Ingress no longer has defaults for ingress-nginx, and the [test certificates](#test-certificates) are no longer the default. This applies to you if you set any key of the table below or `ingress.enabled: true`, in a values file, with `--set` or in a GitOps tool, or if you did not set your own certificates.
 
 With an old key, `helm upgrade` stops before it changes anything, and the error names every old key with its new place or the reason why it was removed:
 
@@ -164,6 +164,44 @@ The Ingress object stays, only its class moves. After the upgrade, check the cla
 kubectl get ingress --namespace <namespace>
 ```
 
+#### Test certificates
+
+The chart had a test CA (`Dummy Root CA`) as the default of the trusted certificates, and the certificate of a test administrator as the default of `registerAdmin.admin.certificate`. Their private keys are public, so the defaults are gone. This applies to you if your values leave one of them out, or contain one of these two certificates.
+
+The chart now stops with an error that names the key, unless you set:
+
+- the CA certificates that you trust, in `global.trusted.certificates` or `core.trusted.certificates`,
+- the certificate of your administrator in `core.registerAdmin.admin.certificate`. This is not needed with `core.registerAdmin.source: generated` or `core.registerAdmin.enabled: false`.
+
+If you never set them, your installation trusts the test CA, and anyone who can reach it can sign in as the test administrator. The chart does not change or remove an administrator that is already registered, so register a new one with the upgrade. This also works if no administrator can sign in now:
+
+1. Set `global.trusted.certificates` to your CA certificates, without the test CA. Remove the test CA also from `trusted.certificates` of every component.
+2. Set `core.registerAdmin.admin.certificate` to your own certificate, and `core.registerAdmin.admin.username` to a user name that does not exist yet. If you set `global.admin.username`, change that one instead, because it takes precedence. If your values turned the registration off or changed its source, set `core.registerAdmin.enabled: true` and `core.registerAdmin.source: external` again, otherwise Core does not register this certificate.
+3. Upgrade. Core registers the new administrator with the role `superadmin`, and the test administrator can no longer sign in with the test certificate.
+4. Sign in with your own certificate and delete the test administrator, by default `ilm-admin`.
+
+For a demo or for development, keep the test certificates with one switch. It uses them only where you set no certificate:
+
+```yaml
+core:
+  demo:
+    enabled: true
+```
+
+The converter does not add a certificate or the switch. It prints a warning when the file has neither. Ignore the warning if you pass the certificate in another way, for example with `--set-file`.
+
+#### Trusted certificates of the components
+
+If you set the trusted certificates only under `core.trusted.certificates`, the other components did not get them. Without them, the authentication service refuses a sign-in with a client certificate of your own CA. Now each component that has no trusted certificates of its own reads the Secret `trusted-certificates` of the platform: the authentication service, Keycloak, the MCP server, and the connectors CT logs, External authority, HashiCorp Vault, OTPKI, PyADCS and Timestamp formatting.
+
+Nothing changes if you set `global.trusted.certificates`. Otherwise, check these points:
+
+- **Public CAs.** The authentication service and PyADCS then trust only the certificates in your list, and no longer the public CAs of their image. If one of them connects to a server with a public certificate, add its CA to the list.
+- **Your own mount or variable.** If you gave a component your CA in another way, remove that setting, because the chart now sets the same path or variable: a mount at `/etc/ssl/certs` from `authService.additionalVolumeMounts`, a mount at `/etc/ssl/certs` or at a file in it from `pyAdcsConnector.additionalVolumeMounts`, and the variable `TRUSTED_CERTIFICATES` from the environment of the MCP server.
+- **Changes of the list.** Only Core restarts by itself when you change `core.trusted.certificates`. Restart the other components yourself, or use `global.trusted.certificates`.
+
+To keep the former behavior, set `global.trusted.platformSecret: false`.
+
 #### Global number of replicas
 
 `global.replicaCount: null` is refused, because each chart then used its own default. To use the `replicaCount` of each component, set the global one to an empty text. The converter does not change this value:
@@ -228,7 +266,7 @@ helm diff upgrade <release> oci://hub.omnitrustregistry.com/ilm-helm/ilm --versi
   --namespace <namespace> -f new.yaml
 ```
 
-The move of Core changes only the labels `helm.sh/chart` and `app.kubernetes.io/version` of Core's objects and the `checksum/` annotations of the pods. The other changes in the output come from the new versions in this release and from [placement keys](#node-placement) that had no effect before. If a setting of yours, for example an image tag or the database host, goes back to a default, a key is not at its new place.
+The move of Core changes only the labels `helm.sh/chart` and `app.kubernetes.io/version` of Core's objects and the `checksum/` annotations of the pods. The other changes in the output come from the new versions in this release, from [placement keys](#node-placement) that had no effect before and from the [trusted certificates of the components](#trusted-certificates-of-the-components). If a setting of yours, for example an image tag or the database host, goes back to a default, a key is not at its new place.
 
 #### Restarts
 

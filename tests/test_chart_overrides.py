@@ -99,7 +99,9 @@ class ChartOverridesRenderTest(ChartOverridesTest):
         self.pinned_version = pin['version']
         self.checkout = self.tmp / 'auth-service'
         shutil.copytree(helm_render._pull_oci(f"{pin['repository']}/auth-service", pin['version']), self.checkout)
-        self.set_environment(ILM_CHART_OVERRIDES=f'auth-service={self.checkout}')
+        # Keeps the overrides of the other charts.
+        others = [f'{name}={path}' for name, path in helm_render._chart_overrides().items() if name != 'auth-service']
+        self.set_environment(ILM_CHART_OVERRIDES=','.join([f'auth-service={self.checkout}', *others]))
         self.clear_builds()
         self.addCleanup(self.clear_builds)
 
@@ -124,15 +126,19 @@ class ChartOverridesRenderTest(ChartOverridesTest):
     def test_pinned_version_keeps_the_umbrella_metadata(self):
         self.change_metadata(appVersion='override-marker')
         self.assertIn('override-marker', self.labels('ilm', 'app.kubernetes.io/version'))
-        self.assertEqual(UMBRELLA.read_bytes(), (helm_render.chart_path('ilm') / 'Chart.yaml').read_bytes())
+        expected, built = (yaml.safe_load(path.read_text())
+                           for path in (UMBRELLA, helm_render.chart_path('ilm') / 'Chart.yaml'))
+        for dependency in expected['dependencies'] + built['dependencies']:
+            if dependency['name'] != 'auth-service':
+                # Another override of the suite may have another version.
+                del dependency['version']
+        self.assertEqual(expected, built)
 
     def test_baseline_keeps_the_published_chart(self):
         self.change_metadata(version='0.0.0-override')
         with mock.patch.object(helm_render, 'BASELINE', 'HEAD'):
-            objects = render('ilm', synthetic_values('ilm'), baseline=True)
-        charts = {obj['metadata'].get('labels', {}).get('helm.sh/chart') for obj in objects}
-        self.assertIn(f'authService-{self.pinned_version}', charts)
-        self.assertNotIn('authService-0.0.0-override', charts)
+            chart = helm_render._build('ilm', True) / 'charts' / 'auth-service' / 'Chart.yaml'
+            self.assertEqual(self.pinned_version, yaml.safe_load(chart.read_text())['version'])
 
     def test_chart_rendered_on_its_own(self):
         self.change_metadata(version='0.0.0-override')

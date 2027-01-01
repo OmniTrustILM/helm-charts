@@ -68,7 +68,7 @@ class ValuesFilesTest(ConverterTest):
         for removed in ('autoscaling', 'tags'):
             del old[removed]
         del old['feAdministrator']['autoscaling']
-        self.assertEqual({'image': old['image'], 'additionalEnv': old['additionalEnv'],
+        self.assertEqual({'image': old['image'], 'additionalEnv': old['additionalEnv'], **old.pop('core'),
                           'platform': {'provisioningRabbitMq': {'securityEnabled': True}}}, new.pop('core'))
         self.assertEqual({'rabbitMq': {'enabled': True}}, new['global'].pop('provisioning'))
         for moved in ('image', 'additionalEnv'):
@@ -270,8 +270,7 @@ class LayoutTest(ConverterTest):
     def test_unchanged_file_comes_out_byte_for_byte(self):
         for text in ('', '# nothing\n', 'core:\r\n    image: { tag:  x }\r\n', 'hostName: no-line-end'):
             with self.subTest(text=text):
-                code, output, messages = self.run_on(text)
-                self.assertEqual((0, text, ''), (code, output, messages))
+                self.assertEqual((0, text), self.run_on(text)[:2])
 
 
 class RulesTest(ConverterTest):
@@ -420,6 +419,7 @@ class RulesTest(ConverterTest):
 
     def test_templates_that_read_values_give_a_warning(self):
         code, output, messages = self.run_on('''\
+            core: {demo: {enabled: true}}
             additionalEnv:
               variables:
                 - name: HOST
@@ -435,6 +435,36 @@ class RulesTest(ConverterTest):
         self.assertEqual(2, len(warnings))
         self.assertIn('core.additionalEnv.variables[0].value', warnings[0])
         self.assertIn('ingress.host', warnings[1])
+
+
+class CertificateWarningsTest(ConverterTest):
+    TRUSTED = 'WARNING: no trusted certificate is set'
+    ADMINISTRATOR = 'WARNING: no certificate of the administrator is set'
+
+    def assert_warnings(self, values, *expected):
+        code, _, messages = self.run_on(yaml.safe_dump(values))
+        self.assertEqual(0, code)
+        for warning in (self.TRUSTED, self.ADMINISTRATOR):
+            (self.assertIn if warning in expected else self.assertNotIn)(warning, messages)
+        self.assertEqual(bool(expected), 'core.demo.enabled' in messages)
+
+    def test_missing_certificates_give_a_warning(self):
+        both = (self.TRUSTED, self.ADMINISTRATOR)
+        for values in ({}, {'trusted': {'certificates': ''}, 'registerAdmin': {'admin': {'certificate': ''}}},
+                       {'global': None}, {'core': {'demo': {'enabled': False}}}):
+            with self.subTest(values=values):
+                self.assert_warnings(values, *both)
+        self.assert_warnings({'global': {'trusted': {'certificates': 'x'}}}, self.ADMINISTRATOR)
+        self.assert_warnings({'trusted': {'certificates': 'x'}}, self.ADMINISTRATOR)
+        self.assert_warnings({'registerAdmin': {'admin': {'certificate': 'x'}}}, self.TRUSTED)
+
+    def test_an_administrator_without_need_of_a_certificate_gives_no_warning(self):
+        for administrator in ({'source': 'generated'}, {'enabled': False}):
+            with self.subTest(registerAdmin=administrator):
+                self.assert_warnings({'trusted': {'certificates': 'x'}, 'registerAdmin': administrator})
+
+    def test_demo_gives_no_warning(self):
+        self.assert_warnings({'core': {'demo': {'enabled': True}}})
 
 
 class CommandLineTest(ConverterTest):

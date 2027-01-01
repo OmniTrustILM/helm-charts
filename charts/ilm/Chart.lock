@@ -47,18 +47,18 @@ dependencies:
 - name: mcp-server
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.0.0-1-develop
-- name: chart-lib
-  repository: oci://hub.omnitrustregistry.com/ilm-helm
-  version: 2.1.0
-- name: core
-  repository: oci://hub.omnitrustregistry.com/ilm-helm
-  version: 2.22.0-develop
 - name: api-gateway-kong
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 3.9.5-2-develop
 - name: fe-administrator
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 2.21.0-2-develop
+- name: chart-lib
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 2.1.0
+- name: core
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 2.22.0-develop
 - name: auth-service
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.8.0-3-develop
@@ -77,5 +77,5 @@ dependencies:
 - name: pg-bouncer
   repository: oci://hub.omnitrustregistry.com/ilm-helm
   version: 1.26.2-p0-2-develop
-digest: sha256:26b024afc92c9160869f45f3695f86216a88f2a0df6a1ca801e47b2dcd078df6
-generated: "2026-12-31T19:17:17.849597+01:00"
+digest: sha256:e039664a9111ea2256fbdd9c4721f9180f16cdbdfabfaa8ce931cfd357f990e7
+generated: "2027-01-01T14:55:12.777552+01:00"

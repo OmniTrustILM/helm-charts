@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from helm_render import _render_path, chart_path, object_by_name
+from test_ui_gateway_switches import GATEWAY, ROUTES_PAGE, UI
 from test_value_checks import values_with
 
 TEMPLATE = """apiVersion: v1
@@ -53,6 +54,32 @@ class NotesTest(unittest.TestCase):
         warning = 'WARNING: The demo is on (core.demo.enabled: true)'
         self.assertIn(warning, self.notes({}))
         self.assertNotIn(warning, self.notes({'core.demo.enabled': False, 'global.trusted.certificates': 'own CA'}))
+
+    def test_ui_off_gives_no_address_of_the_ui(self):
+        for settings in ({}, {'apiGateway.service.type': 'NodePort'}, {'apiGateway.service.type': 'LoadBalancer'},
+                         {'ingress.enabled': True, 'ingress.class': 'traefik'}):
+            with self.subTest(settings=settings):
+                text = self.notes({**settings, UI: False})
+                self.assertNotIn('/administrator', text)
+                self.assertRegex(text, r'The administrator UI is off.*\n\n1\. Get')
+
+    def test_gateway_off_names_the_page_of_the_routes(self):
+        for settings in ({}, {UI: False}):
+            with self.subTest(settings=settings):
+                text = self.notes({**settings, GATEWAY: False})
+                self.assertIn(ROUTES_PAGE, text)
+                self.assertNotIn('api-gateway', text)
+        self.assertNotIn(ROUTES_PAGE, self.notes({}))
+
+    def test_gateway_off_names_the_network_policy_that_admits_only_the_gateway(self):
+        key = 'mcpServer.networkPolicy.ingress'
+        mcp = {'global.mcp': {'enabled': True, 'clientSecret': 'mcp-secret'}, 'mcpServer.networkPolicy.enabled': True}
+        self.assertIn(key, self.notes({**mcp, GATEWAY: False}))
+        for settings in (mcp, {**mcp, GATEWAY: False, 'mcpServer.networkPolicy.enabled': False},
+                         {**mcp, GATEWAY: False, key: [{'namespaceSelector': {}}]},
+                         {**mcp, GATEWAY: False, 'global.mcp': {'enabled': False}}):
+            with self.subTest(settings=settings):
+                self.assertNotIn(key, self.notes(settings))
 
 
 if __name__ == '__main__':

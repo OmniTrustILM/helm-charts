@@ -1,5 +1,8 @@
 """The upgrading note names every value that changed its place."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import re
+import subprocess
+import threading
 import unittest
 
 import yaml
@@ -77,6 +80,44 @@ class UpgradingNoteTest(unittest.TestCase):
         listed = {entry['old'] for entry in KEYS['moved'] + KEYS['removed']} | {pair['value'] for pair in KEYS['paired']}
         listed |= {entry['key'] for entry in KEYS['former_defaults']}
         self.assertEqual(set(), self.rows.keys() - listed)
+
+
+class DrainScriptTest(unittest.TestCase):
+    """The script of the note that waits for empty queues, against a stand-in for RabbitMQ."""
+
+    def drain(self, *answers):
+        remaining = list(answers)
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                status, body = remaining.pop(0)
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(body.encode())
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        blocks = re.findall(r'^```bash\n(#!/bin/bash\n.*?)^```', (ROOT / NOTE).read_text(), re.MULTILINE | re.DOTALL)
+        script = next(block for block in blocks if 'queues to drain' in block)
+        script = script.replace('localhost', '127.0.0.1').replace('15672', str(server.server_port)).replace(
+            'sleep 5', 'sleep 0')
+        result = subprocess.run(['bash', '-c', script], capture_output=True, text=True, timeout=20)
+        self.assertEqual([], remaining)
+        return result.returncode, 'Safe to upgrade' in result.stdout
+
+    def test_waits_until_the_queue_is_empty(self):
+        self.assertEqual((0, True), self.drain((200, '{"messages":2}'), (200, '{"messages":0}')))
+
+    def test_stops_when_the_number_of_messages_is_unknown(self):
+        for answer in ((401, '{"error":"not_authorized"}'), (404, '{"error":"Object Not Found"}'), (500, ''),
+                       (200, '{}')):
+            with self.subTest(answer=answer):
+                self.assertEqual((1, False), self.drain(answer))
 
 
 if __name__ == '__main__':

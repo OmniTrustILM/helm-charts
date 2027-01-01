@@ -268,3 +268,10 @@ only global values, and its rollout checksum restarts Kong when the header chang
 {{- define "ilm.clientCertHeader" -}}
 {{- dig "auth" "header" "certificate" "" .Values.global | default "ssl-client-cert" -}}
 {{- end -}}
+
+{{/*
+The page that lists the public paths and what the edge must do on them.
+*/}}
+{{- define "ilm.routesPage" -}}
+https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes
+{{- end -}}

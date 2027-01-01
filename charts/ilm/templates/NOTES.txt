@@ -1,6 +1,23 @@
 {{- $hostName := pluck "hostName" .Values.global .Values | compact | first }}
+{{- if not (hasKey .Subcharts "apiGateway") }}
+1. The API gateway is off (global.apiGateway.enabled: false), and the chart creates no other route from outside.
+
+  Route the public paths to the services yourself, see {{ include "ilm.routesPage" . }}
+{{- if .Values.global.mcp.enabled }}
+{{- $policy := .Values.mcpServer.networkPolicy }}
+{{- if and $policy.enabled (eq (toJson $policy.ingress) `[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"api-gateway"}}}]`) }}
+
+  The NetworkPolicy of the MCP server admits only the API gateway. Set mcpServer.networkPolicy.ingress to the pods of your edge.
+{{- end }}
+{{- end }}
+{{- else }}
 {{- $gateway := .Values.apiGateway.service }}
-{{- $uiPath := .Values.apiGateway.backend.fe.service.baseUrl }}
+{{- $uiPath := "" }}
+{{- if hasKey .Subcharts "feAdministrator" }}
+{{- $uiPath = .Values.apiGateway.backend.fe.service.baseUrl }}
+{{- else }}
+The administrator UI is off (global.feAdministrator.enabled: false). The address below is the one of the API gateway.
+{{ end }}
 1. Get the application URL by running these commands:
 {{- if .Values.ingress.enabled }}
   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $hostName }}{{ $uiPath }}/
@@ -24,6 +41,7 @@
   kubectl --namespace {{ .Release.Namespace }} port-forward $POD_NAME 8080:$CONTAINER_PORT
 
   You need a valid certificate to be provided in the X-APP-CERTIFICATE header.
+{{- end }}
 {{- end }}
 
 {{ if include "ilm.registerAdmin.hook" . }}

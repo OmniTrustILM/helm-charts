@@ -337,7 +337,7 @@ The following values configure the parts of the platform that belong to no singl
 | nodeSelector                         | `{}`                                     | Labels of the nodes that the jobs may run on that register the administrator and the connectors. For the pods of a component, set the key under the key of that component, for example `core.nodeSelector` or `apiGateway.nodeSelector` |
 | tolerations                          | `[]`                                     | Node taints that these jobs tolerate |
 | affinity                             | `{}`                                     | Affinity rules of these jobs |
-| registerConnectors                   | `true`                                   | Whether the connectors should be registered in the platform on install and upgrade |
+| registerConnectors                   | `true`                                   | Whether the connectors should be registered in the platform on install and upgrade. A registration that fails does not fail the release |
 | commonCredentialProvider.enabled     | `true`                                   | Whether the Common Credential Provider should be enabled |
 | pyAdcsConnector.enabled              | `false`                                  | Whether the PyADCS Connector should be enabled |
 | hashicorpVaultConnector.enabled      | `false`                                  | Whether the HashiCorp Vault Connector should be enabled |

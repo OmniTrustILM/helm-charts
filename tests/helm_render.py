@@ -185,11 +185,11 @@ def _build(chart, baseline):
     return path
 
 
-def _render_path(path, values, options=()):
+def _render_path(path, values, options=(), release='czertainly-develop'):
     with tempfile.TemporaryDirectory(prefix='ilm-synthetic-values-') as tmp:
         inputs = Path(tmp) / 'values.yaml'
         inputs.write_text(yaml.safe_dump(values))
-        result = subprocess.run([HELM, 'template', 'czertainly-develop', str(path),
+        result = subprocess.run([HELM, 'template', release, str(path),
                                  '--namespace', 'czertainly-develop', '--kube-version', '1.30.14',
                                  '-f', str(inputs), *options], capture_output=True, text=True)
     if result.returncode:
@@ -243,6 +243,16 @@ def render(chart, values, *, baseline=False, skip_schema=False):
     return _render_path(_build(chart, baseline), values, ('--skip-schema-validation',) if skip_schema else ())
 
 
+def render_upgrade(chart, values):
+    """Render a chart as `helm upgrade` does, but with the revision 1 of `helm template`."""
+    return _render_path(_build(chart, False), values, ('--is-upgrade',))
+
+
+def render_release(release, values):
+    """Render the ILM chart with another release name."""
+    return _render_path(_build('ilm', False), values, release=release)
+
+
 def lint(chart, values_file):
     """Run `helm lint` with a values file and return whether it passed and what it printed."""
     result = subprocess.run([HELM, 'lint', str(chart_path(chart)), '-f', str(values_file)],
@@ -266,6 +276,12 @@ def object_by_name(objects, kind, name):
     return matching[0]
 
 
+def connectors_jobs(objects):
+    """The Jobs that register the connectors. Their name ends with a hash, so the label of their pod finds them."""
+    return [obj for obj in objects if obj['kind'] == 'Job' and obj['spec']['template']['metadata'].get(
+        'labels', {}).get('app.kubernetes.io/component') == 'register-connectors']
+
+
 def legacy_contract(objects):
     result = copy.deepcopy(objects)
     changed_names = set(COMPONENTS) | set(COMPONENTS.values()) | {
@@ -287,6 +303,9 @@ def legacy_contract(objects):
             for child in value:
                 normalize(child)
 
+    for job in connectors_jobs(result):
+        # The hash at the end covers the package label of the Pod.
+        job['metadata']['name'] = job['metadata']['name'].rpartition('-')[0]
     normalize(result)
     return sorted(result, key=lambda obj: (obj['kind'], obj['metadata']['name']))
 

@@ -11,7 +11,7 @@ from unittest import mock
 import yaml
 
 import helm_render
-from helm_render import commit_charts, render, render_commit
+from helm_render import commit_charts, connectors_jobs, render, render_commit
 from values_converter import convert
 
 # The last commit in which the templates of Core belong to the ILM chart
@@ -32,6 +32,9 @@ CORE_OBJECTS = {
     ('ConfigMap', 'core-scripts-configmap'),
     ('ServiceAccount', 'ilm-sa'),
 }
+# The job of the baseline that registers the connectors. The job of the tree has another name and is covered by
+# test_registration_jobs.py.
+CONNECTORS_HOOK = ('Job', 'czertainly-develop-register-connectors-job')
 
 
 @dataclass(frozen=True)
@@ -184,6 +187,10 @@ class CoreChartMoveTest(unittest.TestCase):
                 before, after = platform_objects(
                     by_name(render_commit(BASELINE_COMMIT, values)),
                     by_name(render('ilm', yaml.safe_load(convert(text)) or {})))
+                jobs = by_name(connectors_jobs(after.values()))
+                self.assertEqual(CONNECTORS_HOOK in before, len(jobs) == 1)
+                before.pop(CONNECTORS_HOOK, None)
+                after = {key: obj for key, obj in after.items() if key not in jobs}
                 self.assertEqual(sorted(before), sorted(after))
                 self.assertEqual([], list(unexpected_changes(before, after, allowed_changes(values))))
 

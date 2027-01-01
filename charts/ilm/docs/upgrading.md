@@ -260,6 +260,34 @@ In other values, for example `ingress.annotations`, a template that reads a move
 
 Back up the database before the upgrade. `helm rollback` returns to the previous chart version and its values, but it does not undo database migrations. If the new Core has already changed the database, restore the backup too. After a rollback, use the old chart version with the old values file, because the old chart does not read the new keys.
 
+### Connector registration no longer fails the release
+
+This applies to you with `registerConnectors: true`, which is the default. The job that registers the connectors was a Helm hook, so a job that could not start or finish failed the installation or the upgrade. It is now an ordinary Job, and Helm reports success without waiting for it.
+
+- **NetworkPolicies:** the job now calls only Core, and Core calls the connectors. If a policy of a connector admits the job, you can remove that rule. The name of the job now ends with a hash that changes with each upgrade, for example `<release>-register-connectors-1a2b3c4d`. If another policy of yours, for example in front of Core, selects the pod by `batch.kubernetes.io/job-name` or `job-name`, select it by this label instead:
+
+  ```yaml
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: register-connectors
+  ```
+
+- **Result of the registration:** a successful `helm install` or `helm upgrade` no longer tells you that the job is done. The job repeats a failed registration for about 40 minutes. Its log names every connector as registered, already registered or not registered:
+
+  ```bash
+  kubectl -n <namespace> logs -l app.kubernetes.io/component=register-connectors --tail=-1
+  ```
+
+  Register a missing connector by hand, or run `helm upgrade` again.
+
+- **`--wait-for-jobs`:** with this option Helm also waits for ordinary Jobs, so the registration can still fail the release. Leave the option out.
+- **Argo CD:** the job no longer runs with every sync, only when its pod changes, for example with a new chart version or a newly enabled connector. In versions of Argo CD without the sync option `SkipHealthCheck`, a job that cannot start still holds the sync.
+- **Job of a failed upgrade:** if an earlier upgrade failed because of the old job, that job can remain. Delete it:
+
+  ```bash
+  kubectl -n <namespace> delete job <release>-register-connectors-job --ignore-not-found
+  ```
+
 ### New connector versions
 
 This applies to the Cryptosense, CT logs, email notification, external authority, HashiCorp Vault, keystore, PyADCS, software cryptography, timestamp formatting, webhook notification and X.509 compliance connectors, if you enable them. Check these values before the upgrade, and pass your values with `-f`, not with `--reuse-values`:

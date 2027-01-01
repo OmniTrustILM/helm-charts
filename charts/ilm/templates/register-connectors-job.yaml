@@ -87,7 +87,7 @@ spec:
               2??) echo "Registered: $request" ;;
               409) echo "Name or address already registered: $request"; echo "$answer" ;;
               *)
-                [ "$status" = 422 ] || other=$now
+                [ "$status" = 422 ] || other=$(date +%s)
                 if [ "$last" ]; then
                   echo "Not registered: $request"
                   echo "$answer"

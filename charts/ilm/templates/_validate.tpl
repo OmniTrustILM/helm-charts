@@ -60,6 +60,36 @@ defaults of that subchart.
 {{- end -}}
 
 {{/*
+Fail when the Ingress is on and the values lack its class or, for nginx, one of the annotations that were defaults. An
+empty annotation is a decision to leave it out.
+*/}}
+{{- define "ilm.validate.ingress" -}}
+{{- if .Values.ingress.enabled -}}
+{{- $keys := .Files.Get "moved-keys.yaml" | fromYaml -}}
+{{- $former := dict -}}
+{{- range $keys.former_defaults -}}
+{{- $_ := set $former .key .value -}}
+{{- end -}}
+{{- $class := get $former "ingress.class" -}}
+{{- $help := printf "To add the former defaults to the values file, convert it with %s, see %s" $keys.converter $keys.note -}}
+{{- if not .Values.ingress.class -}}
+{{- fail (printf "\n\ningress.enabled (true) requires ingress.class, the name of the IngressClass of your Ingress controller. The former default was %s.\n\n%s\n" $class $help) -}}
+{{- end -}}
+{{- if eq (toString .Values.ingress.class) $class -}}
+{{- $lines := list -}}
+{{- range $key, $value := get $former "ingress.annotations" -}}
+{{- if not (hasKey ($.Values.ingress.annotations | default dict) $key) -}}
+{{- $lines = append $lines (printf "    %s: %q" $key $value) -}}
+{{- end -}}
+{{- end -}}
+{{- if $lines -}}
+{{- fail (printf "\n\ningress.class is %s, and ingress.annotations lacks these annotations, which were defaults before:\n\n%s\n\nSet each of them. An empty value leaves the annotation out.\n\n%s\n" $class (join "\n" $lines) $help) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The checks that need the values of more than one chart.
 */}}
 {{- define "ilm.validate.platform" -}}

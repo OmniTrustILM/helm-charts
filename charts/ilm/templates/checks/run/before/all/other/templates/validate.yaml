@@ -2,3 +2,4 @@
 {{- include "ilm.validate.movedKeys" . -}}
 {{- include "ilm.validate.pairedKeys" . -}}
 {{- include "ilm.validate.platform" . -}}
+{{- include "ilm.validate.ingress" . -}}

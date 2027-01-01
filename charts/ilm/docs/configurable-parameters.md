@@ -331,8 +331,8 @@ The following values configure the parts of the platform that belong to no singl
 | hostName                             | `ilm.local`                              | Hostname (FQDN) for the platform. Keycloak, Core and MCP do not read it, they need `global.hostName` |
 | ingress.enabled                      | `false`                                  | Install ingress resource |
 | ingress.certificate.source           | `internal`                               | Source for the ingress TLS certificate: <ul> <li>`external` for certificate provided as secret defined in `ingress.tls.secretName`</li> <li>`internal` will generate internal CA and TLS certificate to be used</li> </ul> |
-| ingress.class                        | `nginx`                                  | Class name of ingress |
-| ingress.annotations                  | `{ nginx.ingress.kubernetes.io/backend-protocol: "HTTP", nginx.ingress.kubernetes.io/auth-tls-verify-client: "optional",nginx.ingress.kubernetes.io/auth-tls-secret: "{{ .Release.Namespace }}/trusted-certificates", nginx.ingress.kubernetes.io/auth-tls-verify-depth: "3", nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true", nginx.ingress.kubernetes.io/proxy-buffer-size: 256k }` | Additional annotations to customize the ingress |
+| ingress.class                        | `""`                                     | Name of the `IngressClass` of your Ingress controller. Required with `ingress.enabled: true` |
+| ingress.annotations                  | `{}`                                     | Annotations for your Ingress controller, rendered as templates. One with an empty value is left out. See [Annotations for ingress-nginx](#annotations-for-ingress-nginx) |
 | ingress.tls.secretName               | `ilm-ingress-tls`                        | Ingress TLS certificate and private key secret name |
 | nodeSelector                         | `{}`                                     | Labels of the nodes that the jobs may run on that register the administrator and the connectors. For the pods of a component, set the key under the key of that component, for example `core.nodeSelector` or `apiGateway.nodeSelector` |
 | tolerations                          | `[]`                                     | Node taints that these jobs tolerate |
@@ -366,6 +366,23 @@ The following values configure the parts of the platform that belong to no singl
 | kubectl.image.args                                   | `[]`                        | Override the default args |
 | kubectl.image.securityContext.runAsNonRoot           | `true`                      | Run the container as non-root user |
 | kubectl.image.securityContext.readOnlyRootFilesystem | `true`                      | Run the container with read-only root filesystem |
+
+### Annotations for ingress-nginx
+
+These annotations ask for the client certificate and pass it on to the gateway. With `ingress.class: nginx` the chart requires each of them; an empty text leaves one out:
+
+```yaml
+ingress:
+  enabled: true
+  class: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: "optional"
+    nginx.ingress.kubernetes.io/auth-tls-secret: "{{ .Release.Namespace }}/trusted-certificates"
+    nginx.ingress.kubernetes.io/auth-tls-verify-depth: "3"
+    nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "256k"
+```
 
 ## MCP server parameters
 

@@ -51,7 +51,7 @@ The library chart `ilm-lib` is replaced by `chart-lib`, and its helpers are rena
 
 ### Changed values
 
-Values of Core moved, and values that had no effect are gone. This applies to you if you set any key of the table below, in a values file, with `--set` or in a GitOps tool.
+Values of Core moved, values that had no effect are gone, and the Ingress no longer has defaults for ingress-nginx. This applies to you if you set any key of the table below or `ingress.enabled: true`, in a values file, with `--set` or in a GitOps tool.
 
 With an old key, `helm upgrade` stops before it changes anything, and the error names every old key with its new place or the reason why it was removed:
 
@@ -92,6 +92,7 @@ Core is now a chart of its own, `core`, which the ILM chart installs as a depend
 | `tags` | Removed, see [Dependency tags](#dependency-tags) |
 | `utilsService` | Removed, see [Utils Service is removed](#utils-service-is-removed) |
 | `ilm-lib` | Removed, the library chart is `chart-lib` now |
+| `ingress.class`, `ingress.annotations` | Stay, but have no default any more, see [Ingress](#ingress) |
 | `nameOverride` | Stays. Set `core.nameOverride` to the same value |
 | `fullnameOverride` | Stays. Set `core.fullnameOverride` to the same value |
 | `authService.service.port` | Stays. Set `core.platform.authService.port` to the same value |
@@ -101,7 +102,7 @@ Core is now a chart of its own, `core`, which the ILM chart installs as a depend
 | `keycloakInternal.service.port` | Stays. Set `core.platform.keycloakInternal.port` to the same value |
 | `provisioningRabbitMq.bootstrap.security.enabled` | Stays. Set `core.platform.provisioningRabbitMq.securityEnabled` to the same value |
 
-The keys that stay have to be set in two places only if you change their default. The chart stops with an error when the two values differ.
+The keys that have to be set in two places need it only if you change their default. The chart stops with an error when the two values differ.
 
 The chart also refuses these settings now:
 
@@ -128,6 +129,41 @@ If your values already contain one of these keys, it takes effect with the upgra
 
 The key `tags` is refused. Setting a tag to `false` had no effect for an optional component. For the others, it stopped the chart with an error or left out a part that ILM needs. To switch off an optional component, use its own key, for example `commonCredentialProvider.enabled: false`. The gateway, the UI, the authentication service, the OPA policies and the scheduler are always installed.
 
+#### Ingress
+
+This applies to you if you set `ingress.enabled: true`. The chart had the class `nginx` and six annotations for ingress-nginx as defaults, also for other controllers. ingress-nginx is retired, so the defaults are gone:
+
+- `ingress.class` is required. Set it to the name of the `IngressClass` of your controller.
+- With `ingress.class: nginx`, the chart stops until `ingress.annotations` has each of the six annotations. Without them, ingress-nginx would no longer ask for the client certificate. To leave an annotation out, set it to an empty text.
+
+The converter adds the former defaults that your file does not set. To add them by hand, copy them:
+
+```yaml
+ingress:
+  class: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: "optional"
+    nginx.ingress.kubernetes.io/auth-tls-secret: "{{ .Release.Namespace }}/trusted-certificates"
+    nginx.ingress.kubernetes.io/auth-tls-verify-depth: "3"
+    nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "256k"
+```
+
+Check these points before the upgrade:
+
+- **The class must exist.** The chart now writes the class to `spec.ingressClassName` and no longer to the annotation `kubernetes.io/ingress.class`. A controller finds the Ingress by an `IngressClass` object of that name, which the annotation did not need. List them with `kubectl get ingressclass`.
+- **ingress-nginx with another class name**, for example `nginx-internal`, needs the six annotations too, but the chart cannot see that. Convert the file, or add them by hand.
+- **Another controller** needs the six annotations only if it reads the settings of ingress-nginx, as the ingress-nginx provider of Traefik does. Otherwise you can remove them.
+- **Remove `kubernetes.io/ingress.class` from `ingress.annotations`** if you set it there, and set `ingress.class` to its value. Kubernetes refuses a new Ingress in which the two differ.
+- **Several values files.** The converter adds the defaults to each file that has `ingress.enabled: true`. If another file sets the class or an annotation, remove the added ones that would win over it.
+
+The Ingress object stays, only its class moves. After the upgrade, check the class and the address:
+
+```bash
+kubectl get ingress --namespace <namespace>
+```
+
 #### Global number of replicas
 
 `global.replicaCount: null` is refused, because each chart then used its own default. To use the `replicaCount` of each component, set the global one to an empty text. The converter does not change this value:
@@ -149,11 +185,11 @@ helm pull oci://hub.omnitrustregistry.com/ilm-helm/ilm --version 2.22.0 --untar
 
 A values file can hold passwords, and the converter copies them. `umask 077` creates `new.yaml` readable by its owner only; keep it where the old file is kept.
 
-Convert every file that you pass with `-f`. The converter keeps the order of the keys and your comments. Only the comments of a key that it drops, and a comment behind a key that it rewrites or that becomes empty, such as `core: {} # comment`, are lost. It prints what it moved, copied and dropped, and a warning for each value that you have to check by hand, see [Templates in values](#templates-in-values). When a file has a value at the old and at the new place, the one at the new place stays. If that one is empty (`""`, `{}` or null), the old value replaces it. Two maps are merged key by key.
+Convert every file that you pass with `-f`. The converter keeps the order of the keys and your comments. Only the comments of a key that it drops, and a comment behind a key that it rewrites or that becomes empty, such as `core: {} # comment`, are lost. It prints what it moved, copied, added and dropped, and a warning for each value that you have to check by hand, see [Templates in values](#templates-in-values). When a file has a value at the old and at the new place, the one at the new place stays. If that one is empty (`""`, `{}` or null), the old value replaces it. Two maps are merged key by key.
 
 If you pass several files, also check them together, because a key can move to a place that another file already sets, and then the last file wins. For example, the base file sets `global.auth.header.certificate` and the overlay sets `auth.header.certificate`: before, the `global` value of the base file won, and after the conversion the value of the overlay wins.
 
-To list what the converter would change without converting the file, use `--check`. The exit code is 1 when it would change anything. That includes a value that is [set in two places](configurable-parameters.md#values-set-in-two-places) and has no copy yet, also when the value is the default:
+To list what the converter would change without converting the file, use `--check`. The exit code is 1 when it would change anything. That includes a missing [default of the Ingress](#ingress) and a value that is [set in two places](configurable-parameters.md#values-set-in-two-places) and has no copy yet, also when the value is the default:
 
 ```bash
 python3 ilm/migrate-values.py --check old.yaml

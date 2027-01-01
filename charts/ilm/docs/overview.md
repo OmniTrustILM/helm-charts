@@ -12,10 +12,7 @@ Helm chart simplifies the deployment of the platform using already pre-defined t
 - PostgreSQL 12+
 - PV provisioner support in the underlying infrastructure
 
-In case you want to enable Ingress you need to have installed Ingress Controller, for example:
-```bash
-kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.7.0/deploy/static/provider/cloud/deploy.yaml
-```
+If you want to enable the Ingress, you need an Ingress controller of your choice in the cluster. Set `ingress.class` to the name of its `IngressClass`. If users or clients sign in with a certificate, the controller has to request it and pass it on, which you configure in the controller or with `ingress.annotations`.
 
 If you are using internal CA for Ingress and Administrator certificate, you also need to have installed [cert-manager](https://cert-manager.io/docs/).
 

@@ -17,7 +17,11 @@ SELECTOR = {'app.kubernetes.io/name': 'platform-core'}
 SCHEMA_ERROR = "- at '/image': value must be 'moved to core.image, see https://example.com/note'"
 REFUSED_KEY = 'apiGateway.autoscaling.minReplicas'
 VARIANT_ERROR = "- at '/apiGateway/autoscaling/minReplicas': value must be 'removed, no template read it'"
-CONVERTED = {'core': {'image': {'tag': 'x'}}, 'apiGateway': {'autoscaling': {'enabled': False}}}
+# What the chart says about each variant, in the order of the settings
+VARIANT_ERRORS = (VARIANT_ERROR, '  ingress.enabled (true) requires ingress.class, the name. The former default was nginx.',
+                  f'  lacks these annotations:\n\n    {upgrade.AUTH_TLS_SECRET}: "x"\n')
+INGRESS = {'enabled': True, 'class': 'nginx', 'annotations': {upgrade.AUTH_TLS_SECRET: 'x', 'other': 'y'}}
+CONVERTED = {'core': {'image': {'tag': 'x'}}, 'apiGateway': {'autoscaling': {'enabled': False}}, 'ingress': INGRESS}
 INSTALLED = [{'revision': 1, 'status': 'deployed'}]
 OLD_VALUES = str(upgrade.ROOT / 'my-values.yaml')
 
@@ -89,10 +93,13 @@ class ExpectedErrorTest(unittest.TestCase):
         for output in (SCHEMA_ERROR, 'Error: execution error\n\n  image: moved to core.image\n'):
             with self.subTest(output=output):
                 self.assertRegex(output, upgrade.OLD_LAYOUT_ERROR)
-        expected = {path: error for path, _, error in upgrade.REFUSED_SETTINGS}[REFUSED_KEY]
-        for output in (VARIANT_ERROR, f'  {REFUSED_KEY}: removed, no template read it'):
-            with self.subTest(output=output):
-                self.assertRegex(output, expected)
+        self.assertEqual(len(VARIANT_ERRORS), len(upgrade.REFUSED_SETTINGS))
+        patterns = [pattern for _, _, pattern in upgrade.REFUSED_SETTINGS]
+        self.assertRegex(f'  {REFUSED_KEY}: removed, no template read it', patterns[0])
+        for index, output in enumerate(VARIANT_ERRORS):
+            for other, pattern in enumerate(patterns):
+                with self.subTest(output=output, pattern=pattern):
+                    (self.assertRegex if index == other else self.assertNotRegex)(output, pattern)
 
     def test_other_output(self):
         for output in ('', 'Error: context deadline exceeded', '  opa: moved to core.opa',
@@ -104,19 +111,24 @@ class ExpectedErrorTest(unittest.TestCase):
 
 class FlowTest(unittest.TestCase):
     def run_main(self, after=None, failing=None, workloads='deployment.apps/core\n', refusal=SCHEMA_ERROR,
-                 after_refusal=None, history_after_refusal=None, variant_refusal=VARIANT_ERROR,
-                 after_variant=None, history_after_variant=None):
+                 after_refusal=None, history_after_refusal=None, variant_refusals=VARIANT_ERRORS,
+                 after_variant=None, history_after_variant=None, before=None):
         """Run the script against fake tools.
 
         `failing` is the helm subcommand that fails; for `upgrade` it is the one with the converted values.
-        Without a `refusal` the chart accepts the old values, without a `variant_refusal` the changed converted ones.
+        Without a `refusal` the chart accepts the old values, and a variant without one in `variant_refusals`.
+        `after_variant` and `history_after_variant` are what the first variant leaves. `before` are the objects of the
+        installed release, and `after` is the only one after the upgrade.
         """
         self.commands = []
         self.variants = []
-        snapshots = iter([[service()], after_refusal or [service()], after_variant or [service()],
+        refusals = iter(variant_refusals)
+        others = len(VARIANT_ERRORS) - 1
+        before = before or [service()]
+        snapshots = iter([before, after_refusal or before, after_variant or before, *[before] * others,
                           [after or service()]])
         histories = iter([INSTALLED, history_after_refusal or INSTALLED,
-                          INSTALLED, history_after_variant or INSTALLED])
+                          INSTALLED, history_after_variant or INSTALLED, *[INSTALLED] * (2 * others)])
 
         def answer(command):
             """The exit code and the output of a command."""
@@ -130,7 +142,8 @@ class FlowTest(unittest.TestCase):
                 return int(refusal is not None), refusal or ''
             if command[:2] == ['test-helm', 'upgrade'] and command[command.index('-f') + 1].endswith('refused-values.yaml'):
                 self.variants.append(yaml.safe_load(Path(command[command.index('-f') + 1]).read_text()))
-                return int(variant_refusal is not None), variant_refusal or ''
+                refused = next(refusals)
+                return int(refused is not None), refused or ''
             if command[0] == sys.executable:
                 return 0, yaml.safe_dump(CONVERTED)
             return int(command[:2] == ['test-helm', failing]), ''
@@ -157,7 +170,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.run_main(), 0)
         commands = self.helm_commands()
         self.assertEqual([command[1] for command in commands],
-                         ['install', 'dependency', 'upgrade', 'upgrade', 'upgrade', 'test', 'rollback', 'uninstall'])
+                         ['install', 'dependency', *['upgrade'] * (len(VARIANT_ERRORS) + 2), 'test', 'rollback', 'uninstall'])
         for command in commands:
             if command[1] != 'dependency':
                 self.assertEqual(command[2], RELEASE)
@@ -169,7 +182,8 @@ class FlowTest(unittest.TestCase):
 
     def test_upgrades_from_a_copy_of_the_chart(self):
         self.run_main()
-        _, build, *upgrades = self.helm_commands()[:5]
+        build = self.helm_commands()[1]
+        upgrades = [command for command in self.helm_commands() if command[1] == 'upgrade']
         self.assertEqual({command[3] for command in upgrades}, {build[3]})
         self.assertFalse(Path(build[3]).is_relative_to(upgrade.ROOT))
 
@@ -177,7 +191,7 @@ class FlowTest(unittest.TestCase):
         self.run_main()
         files = [command[command.index('-f') + 1] for command in self.helm_commands() if '-f' in command]
         self.assertEqual(files[:2], [OLD_VALUES] * 2)
-        self.assertEqual([Path(file).name for file in files[2:]], ['refused-values.yaml', 'converted-values.yaml'])
+        self.assertEqual([Path(file).name for file in files[2:]], [*['refused-values.yaml'] * len(VARIANT_ERRORS), 'converted-values.yaml'])
         converter = next(command for command in self.commands if command[0] == sys.executable)
         self.assertEqual([Path(converter[1]).name, converter[2]], ['migrate-values.py', OLD_VALUES])
 
@@ -201,16 +215,27 @@ class FlowTest(unittest.TestCase):
                 self.assertIn(message, self.log)
                 self.assertEqual([command[1] for command in self.helm_commands()], ['install', 'dependency', 'upgrade'])
 
-    def test_variant_is_the_converted_file_with_the_refused_setting(self):
+    def test_variant_is_the_converted_file_with_one_change(self):
         self.run_main()
-        autoscaling = {'enabled': False, 'minReplicas': 2}
-        self.assertEqual(self.variants, [{**CONVERTED, 'apiGateway': {'autoscaling': autoscaling}}])
+        self.assertEqual(self.variants, [
+            {**CONVERTED, 'apiGateway': {'autoscaling': {'enabled': False, 'minReplicas': 2}}},
+            {**CONVERTED, 'ingress': {'enabled': True, 'annotations': INGRESS['annotations']}},
+            {**CONVERTED, 'ingress': {**INGRESS, 'annotations': {'other': 'y'}}}])
+
+    def test_every_variant_must_be_refused(self):
+        names = [f'the converted values with {REFUSED_KEY}', 'the converted values without ingress.class',
+                 f'the converted values without ingress.annotations.{upgrade.AUTH_TLS_SECRET}']
+        for index, name in enumerate(names):
+            with self.subTest(name):
+                refusals = [None if position == index else error for position, error in enumerate(VARIANT_ERRORS)]
+                self.assertEqual(self.run_main(variant_refusals=refusals), 1)
+                self.assertIn(f'The chart accepted {name}', self.log)
 
     def test_variant_must_be_refused_without_a_change(self):
         history = [*INSTALLED, {'revision': 2, 'status': 'failed'}]
         cases = {
-            'accepted': ({'variant_refusal': None}, f'accepted {REFUSED_KEY} in the converted values'),
-            'other error': ({'variant_refusal': SCHEMA_ERROR}, f'about {REFUSED_KEY} in the converted values does not'),
+            'other error': ({'variant_refusals': [SCHEMA_ERROR]},
+                            f'about the converted values with {REFUSED_KEY} does not'),
             'new revision': ({'history_after_variant': history}, 'changed the history of the release'),
             'changed object': ({'after_variant': [service(version='2')]}, 'changed the objects of the release'),
         }
@@ -225,6 +250,13 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.run_main(after=service(uid='uid-2')), 1)
         self.assertEqual(self.helm_commands()[-1][1], 'upgrade')
         self.assertIn('Service/core-service: uid changed', self.log)
+
+    def test_ingress_must_survive_and_other_objects_may_go(self):
+        self.assertEqual(self.run_main(before=[service(), item('Ingress', 'core')]), 1)
+        self.assertEqual(self.helm_commands()[-1][1], 'upgrade')
+        self.assertIn('The upgrade removed Ingress/core', self.log)
+        self.assertEqual(self.run_main(before=[service(), item('Secret', 'old')]), 0)
+        self.assertIn('Gone: Secret/old', self.log)
 
     def test_failing_command_prints_the_state_of_the_namespace(self):
         self.assertEqual(self.run_main(failing='upgrade'), 1)

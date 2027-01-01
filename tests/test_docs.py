@@ -2,6 +2,8 @@
 import re
 import unittest
 
+import yaml
+
 from helm_render import ROOT
 from values_converter import KEYS
 
@@ -35,7 +37,8 @@ class UpgradingNoteTest(unittest.TestCase):
     def setUpClass(cls):
         address, _, cls.fragment = KEYS['note'].partition('#')
         cls.address = address
-        cls.rows = table(section((ROOT / NOTE).read_text(), cls.fragment))
+        cls.text = section((ROOT / NOTE).read_text(), cls.fragment)
+        cls.rows = table(cls.text)
 
     def test_address_is_the_one_of_the_note(self):
         self.assertTrue(self.address.endswith(f'/{NOTE}'), self.address)
@@ -60,8 +63,19 @@ class UpgradingNoteTest(unittest.TestCase):
             with self.subTest(value=pair['value']):
                 self.assertIn(f'`{pair["copy"]}`', self.rows.get(pair['value'], ''))
 
+    def test_note_has_every_former_default(self):
+        values = {}
+        for entry in KEYS['former_defaults']:
+            with self.subTest(key=entry['key']):
+                self.assertIn('no default any more', self.rows.get(entry['key'], ''))
+            block, key = entry['key'].split('.')
+            values.setdefault(block, {})[key] = entry['value']
+        examples = re.findall(r'^```yaml\n(.*?)^```', self.text, re.MULTILINE | re.DOTALL)
+        self.assertIn(values, [yaml.safe_load(example) for example in examples])
+
     def test_table_has_no_other_value(self):
         listed = {entry['old'] for entry in KEYS['moved'] + KEYS['removed']} | {pair['value'] for pair in KEYS['paired']}
+        listed |= {entry['key'] for entry in KEYS['former_defaults']}
         self.assertEqual(set(), self.rows.keys() - listed)
 
 

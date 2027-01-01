@@ -222,7 +222,7 @@ class CredentialSecretReferences(unittest.TestCase):
                     if chart == 'scheduler-service':
                         self.assertNotIn('checksum/config', workload['spec']['template']['metadata'].get('annotations') or {})
                     if chart == 'otpki-connector':
-                        self.assertNotIn('checksum/secret', workload['spec']['template']['metadata']['annotations'])
+                        self.assertNotIn('checksum/secret', workload['spec']['template']['metadata'].get('annotations') or {})
                     assert_no_credential_sentinels(self, [workload], ['SYNTHETIC_DB_PASSWORD',
                                                                     'SYNTHETIC_SMTP_PASSWORD', 'SYNTHETIC_OTPKI_KEY'])
 

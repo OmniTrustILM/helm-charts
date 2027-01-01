@@ -25,7 +25,7 @@ The normal CI suite checks existing-Secret key schemas, suppression, composition
 1. installs the published chart (`--from-version`) with that file;
 2. upgrades to the chart of the tree with the same file. The chart must refuse it with an error that names `image` and its new place `core.image`, and the refused upgrade must leave no new revision and no changed object;
 3. converts the file with `charts/ilm/migrate-values.py` and, for each entry of `REFUSED_SETTINGS`, upgrades with a copy that has this setting or lacks this key. The chart must refuse it in the same way, with an error that names the key;
-4. upgrades with the converted file. It fails when an object of the release was recreated or its selector or cluster IP changed; objects that the new chart no longer has are only listed;
+4. upgrades with the converted file. It fails when an object of the release was recreated or its selector or cluster IP changed, or when the Ingress is gone; other objects that the new chart no longer has are only listed;
 5. runs `helm test`, rolls back to the first revision and uninstalls.
 
 `check_pr.yml` runs it on kind with Helm 3 and Helm 4. After the release of 2.22.0, raise the default of `--from-version`, remove steps 2 and 3, and replace the old-layout file with one in the new layout: the published chart then refuses the old layout, so the script installs and upgrades with the same file.

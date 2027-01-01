@@ -112,19 +112,21 @@ class ExpectedErrorTest(unittest.TestCase):
 class FlowTest(unittest.TestCase):
     def run_main(self, after=None, failing=None, workloads='deployment.apps/core\n', refusal=SCHEMA_ERROR,
                  after_refusal=None, history_after_refusal=None, variant_refusals=VARIANT_ERRORS,
-                 after_variant=None, history_after_variant=None):
+                 after_variant=None, history_after_variant=None, before=None):
         """Run the script against fake tools.
 
         `failing` is the helm subcommand that fails; for `upgrade` it is the one with the converted values.
         Without a `refusal` the chart accepts the old values, and a variant without one in `variant_refusals`.
-        `after_variant` and `history_after_variant` are what the first variant leaves.
+        `after_variant` and `history_after_variant` are what the first variant leaves. `before` are the objects of the
+        installed release, and `after` is the only one after the upgrade.
         """
         self.commands = []
         self.variants = []
         refusals = iter(variant_refusals)
         others = len(VARIANT_ERRORS) - 1
-        snapshots = iter([[service()], after_refusal or [service()], after_variant or [service()],
-                          *[[service()]] * others, [after or service()]])
+        before = before or [service()]
+        snapshots = iter([before, after_refusal or before, after_variant or before, *[before] * others,
+                          [after or service()]])
         histories = iter([INSTALLED, history_after_refusal or INSTALLED,
                           INSTALLED, history_after_variant or INSTALLED, *[INSTALLED] * (2 * others)])
 
@@ -248,6 +250,13 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.run_main(after=service(uid='uid-2')), 1)
         self.assertEqual(self.helm_commands()[-1][1], 'upgrade')
         self.assertIn('Service/core-service: uid changed', self.log)
+
+    def test_ingress_must_survive_and_other_objects_may_go(self):
+        self.assertEqual(self.run_main(before=[service(), item('Ingress', 'core')]), 1)
+        self.assertEqual(self.helm_commands()[-1][1], 'upgrade')
+        self.assertIn('The upgrade removed Ingress/core', self.log)
+        self.assertEqual(self.run_main(before=[service(), item('Secret', 'old')]), 0)
+        self.assertIn('Gone: Secret/old', self.log)
 
     def test_failing_command_prints_the_state_of_the_namespace(self):
         self.assertEqual(self.run_main(failing='upgrade'), 1)

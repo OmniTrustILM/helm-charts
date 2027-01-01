@@ -194,9 +194,12 @@ def test_upgrade(args):
         run(*upgrade_command(args, chart, converted))
     wait_for_core(args)
     log('==> Compare the objects of the release')
-    differences, _, _ = compare_and_log(before, record_objects(args))
+    differences, gone, _ = compare_and_log(before, record_objects(args))
     if differences:
         raise UpgradeError('The upgrade recreated objects or changed their selector or cluster IP')
+    lost = [key for key in gone if key.startswith('Ingress/')]
+    if lost:
+        raise UpgradeError(f'The upgrade removed {", ".join(lost)}')
     log('==> Run the chart tests')
     run(args.helm, 'test', args.release, '-n', args.namespace, '--timeout', args.timeout)
     log('==> Roll back to the installed version')

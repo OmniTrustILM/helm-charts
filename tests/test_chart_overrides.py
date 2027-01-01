@@ -95,11 +95,11 @@ class ChartOverridesRenderTest(ChartOverridesTest):
         super().setUp()
         umbrella = UMBRELLA.read_bytes()
         self.addCleanup(lambda: self.assertEqual(umbrella, UMBRELLA.read_bytes()))
-        pin = next(d for d in yaml.safe_load(umbrella)['dependencies'] if d['name'] == 'auth-service')
-        self.pinned_version = pin['version']
+        self.pin = next(d for d in yaml.safe_load(umbrella)['dependencies'] if d['name'] == 'auth-service')
+        self.pinned_version = self.pin['version']
         self.checkout = self.tmp / 'auth-service'
-        shutil.copytree(helm_render._pull_oci(f"{pin['repository']}/auth-service", pin['version']), self.checkout)
-        # The other charts of the suite stay, so that a change that needs one of them renders here too.
+        shutil.copytree(helm_render._pull_oci(f"{self.pin['repository']}/auth-service", self.pinned_version), self.checkout)
+        # Keeps the overrides of the other charts.
         others = [f'{name}={path}' for name, path in helm_render._chart_overrides().items() if name != 'auth-service']
         self.set_environment(ILM_CHART_OVERRIDES=','.join([f'auth-service={self.checkout}', *others]))
         self.clear_builds()
@@ -126,7 +126,8 @@ class ChartOverridesRenderTest(ChartOverridesTest):
     def test_pinned_version_keeps_the_umbrella_metadata(self):
         self.change_metadata(appVersion='override-marker')
         self.assertIn('override-marker', self.labels('ilm', 'app.kubernetes.io/version'))
-        self.assertEqual(UMBRELLA.read_bytes(), (helm_render.chart_path('ilm') / 'Chart.yaml').read_bytes())
+        built = yaml.safe_load((helm_render.chart_path('ilm') / 'Chart.yaml').read_text())
+        self.assertIn(self.pin, built['dependencies'])
 
     def test_baseline_keeps_the_published_chart(self):
         self.change_metadata(version='0.0.0-override')

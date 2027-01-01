@@ -51,6 +51,12 @@ class DemoIdentityTest(unittest.TestCase):
                 self.assertEqual(('own CA', 'own administrator'),
                                  self.secrets({**OFF, key: 'own CA', ADMINISTRATOR: 'own administrator'}))
 
+    def test_demo_is_off_by_default(self):
+        values = values_with({})
+        del values['core']['demo']
+        with self.assertRaisesRegex(AssertionError, f'Set {TRUST} or {CORE_TRUST} to '):
+            render('ilm', values)
+
     def test_missing_certificates_are_refused(self):
         self.assert_refused(OFF, f'Set {TRUST} or {CORE_TRUST} to ')
         self.assert_refused({**OFF, TRUST: 'own CA'}, f'Set {ADMINISTRATOR} to ', 'core.registerAdmin.source to generated',

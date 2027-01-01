@@ -107,7 +107,7 @@ Core has its own [chart](https://github.com/OmniTrustILM/core/tree/main/deploy/c
 | core.database.password                            | `"your-strong-password"`    | Password to access the database |
 | core.database.socketTimeoutSeconds                | `""`                        | Core's database socket timeout in seconds, used when `global.database.socketTimeoutSeconds` is empty |
 | core.trusted.certificates                         | `""`                        | CA certificates that the platform trusts, in PEM format. Required when `global.trusted.certificates` is empty and the demo is off |
-| core.demo.enabled                                 | `false`                     | Uses a test CA and a test administrator where no certificate is set. Their private keys are public, so never use it in production |
+| core.demo.enabled                                 | `false`                     | Uses a test CA and a test administrator where no certificate is set. Their private keys are public, so never use it in production. To sign in as the test administrator with CA certificates of your own, add the test CA to them |
 | core.image.registry                               | `hub.omnitrustregistry.com` | Docker registry name for the image |
 | core.image.repository                             | `ilm`                       | Docker image repository name |
 | core.image.name                                   | `core`                      | Docker image name |

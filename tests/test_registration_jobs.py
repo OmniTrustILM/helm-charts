@@ -135,9 +135,11 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(len(ENABLED), output.count('identified by X already exists'))
 
     def test_connectors_that_core_refuses_end_the_script_early(self):
-        output, requests = run_script(STATUS='422', STEP='1')
-        self.assertEqual(len(ENABLED), output.count('Not registered: '))
-        self.assertEqual(61 * len(ENABLED), len(requests))
+        for seconds, rounds in (('5', 60), ('39', 8)):
+            with self.subTest(seconds_of_a_round=seconds):
+                output, requests = run_script(STATUS='422', STEP=seconds)
+                self.assertEqual(len(ENABLED), output.count('Not registered: '))
+                self.assertEqual(rounds * len(ENABLED), len(requests))
 
     def test_refused_connectors_do_not_end_the_wait_for_another_one(self):
         output, requests = run_script(STATUS='422', BROKEN='"Common-Credential-Connector"', STEP='30')

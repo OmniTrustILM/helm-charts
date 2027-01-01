@@ -61,9 +61,9 @@ spec:
       holds with 409. The log has the answer, because the name can belong to a connector at another address. Any other
       answer is temporary during a rollout, so the job repeats the open requests in rounds, in which every connector
       has its turn. With 422 Core refuses the connector itself, for example for kinds that another one has. The job
-      stops when this was the answer to every open request for 60 rounds, about 5 minutes. Else it stops after about
-      40 minutes, because a migration can hold the start of Core for about 30. What it could not register is registered
-      by the next upgrade or by hand.
+      stops when this was the answer to every open request for 5 minutes. Else it stops after about 40 minutes,
+      because a migration can hold the start of Core for about 30. What it could not register is registered by the next
+      upgrade or by hand.
       */}}
       command:
       - /bin/sh
@@ -71,12 +71,12 @@ spec:
       - |
         set --{{ range include "ilm.registerConnectors.requests" . | fromJsonArray }} \
           '{{ . }}'{{ end }}
-        deadline=$(( $(date +%s) + 2400 ))
+        start=$(date +%s)
+        other=$start
         last=
-        refused=0
         while [ $# -gt 0 ]; do
-          [ "$(date +%s)" -lt "$deadline" ] && [ "$refused" -lt 60 ] || last=1
-          refused=$((refused + 1))
+          now=$(date +%s)
+          [ $((now - start)) -lt 2400 ] && [ $((now - other)) -lt 300 ] || last=1
           for request in "$@"; do
             shift
             answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
@@ -87,7 +87,7 @@ spec:
               2??) echo "Registered: $request" ;;
               409) echo "Name or address already registered: $request"; echo "$answer" ;;
               *)
-                [ "$status" = 422 ] || refused=0
+                [ "$status" = 422 ] || other=$now
                 if [ "$last" ]; then
                   echo "Not registered: $request"
                   echo "$answer"

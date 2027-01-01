@@ -103,6 +103,18 @@ dependencies:
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     version: 1.0.0-1-develop
     alias: mcpServer
+  - condition: global.apiGateway.enabled
+    name: api-gateway-kong
+    # released from OmniTrustILM/api-gateway-kong, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
+    version: 3.9.5-2-develop
+    alias: apiGateway
+  - condition: global.feAdministrator.enabled
+    name: fe-administrator
+    # released from OmniTrustILM/fe-administrator, so it comes from the registry and not from this repository
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
+    version: 2.21.0-2-develop
+    alias: feAdministrator
   # the following are mandatory dependencies
   - name: chart-lib
     # released from OmniTrustILM/helm-common, so it comes from the registry and not from this repository
@@ -112,16 +124,6 @@ dependencies:
     # released from OmniTrustILM/core, so it comes from the registry and not from this repository
     repository: oci://hub.omnitrustregistry.com/ilm-helm
     version: 2.22.0-develop
-  - name: api-gateway-kong
-    # released from OmniTrustILM/api-gateway-kong, so it comes from the registry and not from this repository
-    repository: oci://hub.omnitrustregistry.com/ilm-helm
-    version: 3.9.5-2-develop
-    alias: apiGateway
-  - name: fe-administrator
-    # released from OmniTrustILM/fe-administrator, so it comes from the registry and not from this repository
-    repository: oci://hub.omnitrustregistry.com/ilm-helm
-    version: 2.21.0-2-develop
-    alias: feAdministrator
   - name: auth-service
     # released from OmniTrustILM/auth, so it comes from the registry and not from this repository
     repository: oci://hub.omnitrustregistry.com/ilm-helm

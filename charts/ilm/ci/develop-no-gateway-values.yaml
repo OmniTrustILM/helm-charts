@@ -1,0 +1,64 @@
+global:
+  image:
+    pullSecrets:
+      - ilmcred
+  apiGateway:
+    enabled: false
+  database:
+    pgBouncer:
+      enabled: false
+    host: "172.17.0.1"
+  messaging:
+    remoteAccess: false
+  provisioning:
+    rabbitMq:
+      enabled: true
+
+core:
+  demo:
+    enabled: true
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
+  additionalEnv:
+    variables:
+      - name: OTEL_SDK_DISABLED
+        value: "false"
+  platform:
+    provisioningRabbitMq:
+      securityEnabled: true
+
+authService:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
+authOpaPolicies:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
+schedulerService:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
+feAdministrator:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
+commonCredentialProvider:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+
+provisioningRabbitMq:
+  image:
+    tag: develop-latest
+    pullPolicy: Always
+  bootstrap:
+    security:
+      enabled: true
+      apiKey: "ci-test-key-placeholder-override"

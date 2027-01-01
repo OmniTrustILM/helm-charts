@@ -326,6 +326,34 @@ This applies to you with `registerConnectors: true`, which is the default. The j
   kubectl -n <namespace> delete job <release>-register-connectors-job --ignore-not-found
   ```
 
+### New switches
+
+No action is needed: the API gateway and the administrator UI stay on by default.
+
+- **`global.feAdministrator.enabled: false`** removes the administrator UI and the route `/administrator` in the API gateway, which restarts once. If you replace the configuration of the gateway with `apiGateway.config.custom`, remove the route there yourself.
+- **`global.apiGateway.enabled: false`** removes the API gateway, Kong, and its configuration. Nothing in the chart then routes requests from outside. Route the public paths to the services yourself, as [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes) describes, and have the routes ready before you turn the gateway off. The chart refuses `ingress.enabled: true` without the gateway, because an Ingress cannot rewrite paths. If you use `mcpServer.networkPolicy.enabled: true`, set `mcpServer.networkPolicy.ingress` to the pods of your edge.
+
+The keys `apiGateway.enabled` and `feAdministrator.enabled` have no effect, as before.
+
+#### Address after sign-out
+
+If you serve the UI from another address, set `global.feAdministrator.postLogoutUrl` to the address where users land after sign-out. Core registers it in the OAuth2 provider `internal`, and the bundled Keycloak refuses an address that its client does not allow.
+
+A new installation needs only the setting. Keycloak imports its realm only once, so on a running installation:
+
+1. Open the client `ilm` of the realm `ILM` in the Keycloak administration console and add the new address to **Valid post logout redirect URIs**.
+2. Run `helm upgrade` with the setting. Core restarts and registers the address.
+3. Remove the old address from the client.
+
+With `core.registerInternalKeycloak: false`, also change the **Post Logout Url** of the provider in ILM yourself. With `keycloakInternal.realmImport.existingSecret`, the realm that you supply must allow the address.
+
+### RabbitMQ management under `/mq`
+
+This applies to you with `global.messaging.remoteAccess: true` and the bundled RabbitMQ. RabbitMQ now serves its management interface under `/mq` itself, and the API gateway no longer removes this prefix.
+
+- The public address, `https://<host>/mq/`, stays the same. Inside the cluster it changes from `http://messaging-service:15672/` to `http://messaging-service:15672/mq/`. Change it in your own scripts and monitoring.
+- RabbitMQ and the API gateway restart once during the upgrade.
+
 ### New connector versions
 
 This applies to the Cryptosense, CT logs, email notification, external authority, HashiCorp Vault, keystore, PyADCS, software cryptography, timestamp formatting, webhook notification and X.509 compliance connectors, if you enable them. Check these values before the upgrade, and pass your values with `-f`, not with `--reuse-values`:
@@ -639,10 +667,13 @@ echo "Waiting for queues to drain on vhost '$VHOST'..."
 while true; do
   TOTAL=0
   for QUEUE in "${QUEUES[@]}"; do
-    COUNT=$(curl -s -u "$AUTH" \
-      "http://$RABBIT_HOST:$RABBIT_PORT/api/queues/$(printf '%s' "$VHOST" | sed 's|/|%2F|g')/$QUEUE" \
-      | grep -o '"messages":[0-9]*' | head -1 | cut -d: -f2)
-    COUNT=${COUNT:-0}
+    ANSWER=$(curl -sS --fail -u "$AUTH" \
+      "http://$RABBIT_HOST:$RABBIT_PORT/api/queues/$(printf '%s' "$VHOST" | sed 's|/|%2F|g')/$QUEUE") || ANSWER=""
+    COUNT=$(printf '%s' "$ANSWER" | grep -o '"messages":[0-9][0-9]*' | head -1 | cut -d: -f2)
+    if [ -z "$COUNT" ]; then
+      echo "Cannot read the number of messages in $QUEUE. Do not upgrade yet." >&2
+      exit 1
+    fi
     echo "  $QUEUE: $COUNT messages"
     TOTAL=$((TOTAL + COUNT))
   done
@@ -658,7 +689,7 @@ while true; do
 done
 ```
 
-Once the script exits, run `helm upgrade` as usual. The API gateway will be restored automatically as part of the upgrade.
+Once the script prints `Safe to upgrade`, run `helm upgrade` as usual. If it stops with an error, correct the settings at its top and run it again. The API gateway will be restored automatically as part of the upgrade.
 
 
 ## To 2.18.0

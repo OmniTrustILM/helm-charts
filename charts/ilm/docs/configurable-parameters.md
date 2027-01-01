@@ -37,6 +37,9 @@ Global values are used to define common parameters for the chart and all its sub
 | global.httpsProxy                           | `""`                   | Proxy to be used to access external resources through https           |
 | global.noProxy                              | `""`                   | Defines list of external resources that should not use proxy settings |
 | global.hostName                             | `""`                   | Global hostname of the running instance                               |
+| global.apiGateway.enabled                   | `true`                 | Installs the API gateway, Kong. With `false` you route the public paths to the services yourself, see [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes). `apiGateway.enabled` has no effect |
+| global.feAdministrator.enabled              | `true`                 | Installs the administrator UI and its route in the API gateway. With `apiGateway.config.custom`, remove the route from your configuration yourself. `feAdministrator.enabled` has no effect |
+| global.feAdministrator.postLogoutUrl        | `""`                   | Address after sign-out, for a UI that is served from another address, for example `https://ilm-ui.example.com/`. When it is empty, the address is `https://<global.hostName>/administrator/`. Core registers it and the bundled Keycloak allows it. For a running installation, see [Address after sign-out](./upgrading.md#address-after-sign-out) |
 | global.keycloak.enabled                     | `false`                | Enables internal Keycloak for authentication                          |
 | global.keycloak.clientSecret                | `""`                   | Keycloak OIDC client secret to be used internally                     |
 | global.mcp.enabled                          | `false`                | Installs the MCP server, see [MCP server parameters](#mcp-server-parameters) |
@@ -331,7 +334,7 @@ The following values configure the parts of the platform that belong to no singl
 | nameOverride                         | `platform-core`                          | Override for the chart name. `core.nameOverride` must have the same value. Used as the `app.kubernetes.io/name` selector label value and as input to the `ilm.fullname` helper (which names the optional Ingress resource). Pinned to keep selectors and resource names stable across chart renames; changing this requires manual cleanup of existing Deployments and Ingresses. |
 | fullnameOverride                     | `""`                                     | Override for the fully qualified app name. `core.fullnameOverride` must have the same value. |
 | hostName                             | `ilm.local`                              | Hostname (FQDN) for the platform. Keycloak, Core and MCP do not read it, they need `global.hostName` |
-| ingress.enabled                      | `false`                                  | Install ingress resource |
+| ingress.enabled                      | `false`                                  | Install ingress resource. Requires `global.apiGateway.enabled: true` |
 | ingress.certificate.source           | `internal`                               | Source for the ingress TLS certificate: <ul> <li>`external` for certificate provided as secret defined in `ingress.tls.secretName`</li> <li>`internal` will generate internal CA and TLS certificate to be used</li> </ul> |
 | ingress.class                        | `""`                                     | Name of the `IngressClass` of your Ingress controller. Required with `ingress.enabled: true` |
 | ingress.annotations                  | `{}`                                     | Annotations for your Ingress controller, rendered as templates. One with an empty value is left out. See [Annotations for ingress-nginx](#annotations-for-ingress-nginx) |
@@ -395,7 +398,7 @@ The README's section [Umbrella mode](https://github.com/OmniTrustILM/mcp-server/
 | Parameter                               | Default value   | Description                                                                                                     |
 |-----------------------------------------|-----------------|-----------------------------------------------------------------------------------------------------------------|
 | mcpServer.access                        | `read-only`     | The tools MCP offers: `read-only`, `read-write` or `full`                                                       |
-| mcpServer.networkPolicy.enabled         | `false`         | Renders MCP's NetworkPolicy, which admits the API gateway and lets MCP reach DNS, Core and the bundled Keycloak |
+| mcpServer.networkPolicy.enabled         | `false`         | Renders MCP's NetworkPolicy, which admits the API gateway and lets MCP reach DNS, Core and the bundled Keycloak. With `global.apiGateway.enabled: false`, set `mcpServer.networkPolicy.ingress` to the pods of your edge |
 | mcpServer.security.issuer               | `""`            | External mode, required: the issuer of the provider's tokens                                                    |
 | mcpServer.security.jwkSetUri            | `""`            | External mode, required: the provider's key set                                                                 |
 | mcpServer.security.tokenUri             | `""`            | External mode, required: the provider's token endpoint                                                          |

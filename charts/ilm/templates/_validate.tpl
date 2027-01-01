@@ -60,11 +60,14 @@ defaults of that subchart.
 {{- end -}}
 
 {{/*
-Fail when the Ingress is on and the values lack its class or, for nginx, one of the annotations that were defaults. An
+Fail when the Ingress is on without the gateway that it points to, and when the values lack its class or, for nginx, one of the annotations that were defaults. An
 empty annotation is a decision to leave it out.
 */}}
 {{- define "ilm.validate.ingress" -}}
 {{- if .Values.ingress.enabled -}}
+{{- if not (hasKey .Subcharts "apiGateway") -}}
+{{- fail (printf "\n\ningress.enabled (true) requires global.apiGateway.enabled: an Ingress cannot rewrite paths, so it can only send everything to the API gateway. Set ingress.enabled to false and route the public paths yourself, see %s\n" (include "ilm.routesPage" .)) -}}
+{{- end -}}
 {{- $keys := .Files.Get "moved-keys.yaml" | fromYaml -}}
 {{- $former := dict -}}
 {{- range $keys.former_defaults -}}

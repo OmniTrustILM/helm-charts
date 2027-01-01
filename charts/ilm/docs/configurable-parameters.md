@@ -37,7 +37,7 @@ Global values are used to define common parameters for the chart and all its sub
 | global.httpsProxy                           | `""`                   | Proxy to be used to access external resources through https           |
 | global.noProxy                              | `""`                   | Defines list of external resources that should not use proxy settings |
 | global.hostName                             | `""`                   | Global hostname of the running instance                               |
-| global.apiGateway.enabled                   | `true`                 | Installs the API gateway, Kong. With `false` you route the public paths to the services yourself, see [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes). `apiGateway.enabled` has no effect |
+| global.apiGateway.enabled                   | `true`                 | Installs the API gateway, Kong. With `false`, set [`gatewayApi.enabled`](#httproute-for-the-gateway-api) to route the public paths from a Gateway of yours, or route them to the services yourself, see [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes). `apiGateway.enabled` has no effect |
 | global.feAdministrator.enabled              | `true`                 | Installs the administrator UI and its route in the API gateway. With `apiGateway.config.custom`, remove the route from your configuration yourself. `feAdministrator.enabled` has no effect |
 | global.feAdministrator.postLogoutUrl        | `""`                   | Address after sign-out, for a UI that is served from another address, for example `https://ilm-ui.example.com/`. When it is empty, the address is `https://<global.hostName>/administrator/`. Core registers it and the bundled Keycloak allows it. For a running installation, see [Address after sign-out](./upgrading.md#address-after-sign-out) |
 | global.keycloak.enabled                     | `false`                | Enables internal Keycloak for authentication                          |
@@ -339,6 +339,10 @@ The following values configure the parts of the platform that belong to no singl
 | ingress.class                        | `""`                                     | Name of the `IngressClass` of your Ingress controller. Required with `ingress.enabled: true` |
 | ingress.annotations                  | `{}`                                     | Annotations for your Ingress controller, rendered as templates. One with an empty value is left out. See [Annotations for ingress-nginx](#annotations-for-ingress-nginx) |
 | ingress.tls.secretName               | `ilm-ingress-tls`                        | Ingress TLS certificate and private key secret name |
+| gatewayApi.enabled                   | `false`                                  | Creates an `HTTPRoute` for a Gateway of yours, see [HTTPRoute for the Gateway API](#httproute-for-the-gateway-api) |
+| gatewayApi.parentRefs                | `[]`                                     | Gateways that the route attaches to, in the form of `spec.parentRefs` of an `HTTPRoute`. Required with `gatewayApi.enabled: true`. Without `sectionName` the route serves every listener of the Gateway that accepts it, also one for plain HTTP |
+| gatewayApi.hostnames                 | `[]`                                     | Host names of the route. When it is empty, the route has `global.hostName`, or `hostName` when that is empty too |
+| gatewayApi.timeouts.request          | `""`                                     | Limit for a whole request, for example `60s`. It also ends the event streams of the MCP server. When it is empty, the limit of your Gateway applies |
 | nodeSelector                         | `{}`                                     | Labels of the nodes that the jobs may run on that register the administrator and the connectors. For the pods of a component, set the key under the key of that component, for example `core.nodeSelector` or `apiGateway.nodeSelector` |
 | tolerations                          | `[]`                                     | Node taints that these jobs tolerate |
 | affinity                             | `{}`                                     | Affinity rules of these jobs |
@@ -371,6 +375,23 @@ The following values configure the parts of the platform that belong to no singl
 | kubectl.image.args                                   | `[]`                        | Override the default args |
 | kubectl.image.securityContext.runAsNonRoot           | `true`                      | Run the container as non-root user |
 | kubectl.image.securityContext.readOnlyRootFilesystem | `true`                      | Run the container with read-only root filesystem |
+
+### HTTPRoute for the Gateway API
+
+With `gatewayApi.enabled: true` the chart creates an `HTTPRoute`. It needs a controller and the resource definitions of the Gateway API in the cluster, and a `Gateway` of yours that accepts routes from the namespace of the platform:
+
+```yaml
+gatewayApi:
+  enabled: true
+  parentRefs:
+    - name: my-gateway
+      namespace: gateways
+      sectionName: https
+```
+
+- With the API gateway, the route sends everything to it. With `global.apiGateway.enabled: false`, it sends each public path to its service, for the components that are on. The paths are then the ones of [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes); changes in `apiGateway.backend` do not apply. Your controller must then support `URLRewrite` filters and matches on the method, which are optional features of the Gateway API.
+- TLS, its certificate and a redirect from HTTP belong to your `Gateway`. The chart creates none of them.
+- **Your `Gateway` must remove the client certificate header (`global.auth.header.certificate`, by default `ssl-client-cert`) that a caller sends, and set it only from the TLS handshake.** The route, or the API gateway when it is on, removes it only on the paths of the MCP server. A filter on the other paths would also remove the header that your `Gateway` sets.
 
 ### Annotations for ingress-nginx
 

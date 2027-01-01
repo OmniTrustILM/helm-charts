@@ -84,7 +84,8 @@ class GatewayCheckTest(ValueChecksTest):
         for settings in ({}, {'ingress.class': 'traefik'}):
             with self.subTest(settings=settings):
                 self.assert_refused({GATEWAY: False, 'ingress.enabled': True, **settings},
-                                    'ingress.enabled (true) requires global.apiGateway.enabled', ROUTES_PAGE)
+                                    'ingress.enabled (true) requires global.apiGateway.enabled', 'gatewayApi.enabled',
+                                    ROUTES_PAGE)
 
 
 if __name__ == '__main__':

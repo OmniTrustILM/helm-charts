@@ -16,6 +16,19 @@ BACKENDS = {
 }
 
 
+def edge_requests():
+    return yaml.safe_load((ROOT / 'tests/edge-requests.yaml').read_text())
+
+
+def expected_answer(entry, differs=None):
+    """The backend with its port and the address at the backend, or the status. `differs` names an edge that may differ."""
+    answers = entry.get(differs, entry)
+    expected = {key: answers[key] for key in ('backend', 'path', 'status') if key in answers}
+    if 'backend' in expected:
+        expected['backend'] = BACKENDS[expected['backend']]
+    return expected
+
+
 def kong_routes(config):
     """Every path of Kong's file with its route and its service."""
     return [(path, route, service) for service in config['services'] for route in service['routes']
@@ -50,16 +63,12 @@ class EdgeRequestsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.routes = kong_routes(kong_config(render('ilm', everything_on_values())))
-        cls.requests = yaml.safe_load((ROOT / 'tests/edge-requests.yaml').read_text())
+        cls.requests = edge_requests()
 
     def test_kong_gives_the_answers(self):
         for entry in self.requests:
             with self.subTest(request=entry['request']):
-                expected = {key: entry[key] for key in ('backend', 'path', 'status') if key in entry}
-                if 'backend' in expected:
-                    expected['backend'] = BACKENDS[expected['backend']]
-                actual = answer(self.routes, entry['request'])
-                self.assertEqual(expected, actual)
+                self.assertEqual(expected_answer(entry), answer(self.routes, entry['request']))
 
     def test_every_route_has_a_request(self):
         won = [winner(self.routes, *re.split(r'[ ?]', entry['request'])[:2]) for entry in self.requests]

@@ -44,7 +44,7 @@ global:
   noProxy: ""
   hostName: ""
   apiGateway:
-    # false removes the API gateway (Kong); you then route the public paths to the services yourself
+    # false removes the API gateway (Kong); the public paths are then routed by gatewayApi or by an edge of your own
     enabled: true
   feAdministrator:
     # false removes the administrator UI and its route in the API gateway
@@ -248,6 +248,21 @@ ingress:
   #  - secretName: ilm.local-tls
   #    hosts:
   #      - ilm.local
+
+# An HTTPRoute for a Gateway of your own (Gateway API). It sends everything to the API gateway, or each public path to its
+# service when the API gateway is off. The chart creates no Gateway and ends no TLS.
+gatewayApi:
+  enabled: false
+  # Gateways that the route attaches to, required when enabled. Without sectionName it serves every listener that accepts it.
+  parentRefs: []
+  #  - name: my-gateway
+  #    namespace: gateways
+  #    sectionName: https
+  # empty: global.hostName, or hostName when that is empty
+  hostnames: []
+  timeouts:
+    # limit for a whole request, for example 60s; empty: the one of your Gateway
+    request: ""
 
 #
 # dependencies management

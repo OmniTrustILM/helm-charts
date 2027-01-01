@@ -24,15 +24,15 @@ PLACEMENT = {
         {'matchExpressions': [{'key': 'zone', 'operator': 'In', 'values': ['a']}]}]}}},
 }
 # Stubs for the commands of the script. The clock advances only with `sleep` and with each request, which takes $TAKES
-# seconds, so the limits pass without waiting. `curl` records each request and answers with $ANSWER and $STATUS, or with
-# 503 when the request has the text $BROKEN. The first $DOWN requests do not reach Core.
+# seconds, so the limits pass without waiting. `curl` records each request and answers with $ANSWER and $STATUS, which
+# can be a shell expression, or with 503 when the request has the text $BROKEN. The first $DOWN requests do not reach Core.
 STUBS = {
     'date': 'cat "$STATE/clock" 2>/dev/null || echo 0',
     'sleep': 'echo $(($(date) + $1)) > "$STATE/clock"',
     'curl': '''printf '%s\\n' "$*" >> "$STATE/requests"
 sleep "${TAKES:-10}"
 [ "$(wc -l < "$STATE/requests")" -gt "${DOWN:-0}" ] || { printf 'refused\\n000'; exit 7; }
-case "$*" in *"${BROKEN:-nothing}"*) printf 'unreachable\\n503' ;; *) printf '%s\\n%s' "${ANSWER:-answer}" "$STATUS" ;; esac''',
+case "$*" in *"${BROKEN:-nothing}"*) printf 'unreachable\\n503' ;; *) printf '%s\\n%s' "${ANSWER:-answer}" "$(eval "echo $STATUS")" ;; esac''',
 }
 
 
@@ -127,7 +127,7 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(len(ENABLED), output.count('identified by X already exists'))
 
     def test_connectors_that_core_refuses_end_the_script_early(self):
-        for seconds, rounds in (('0', 61), ('3', 8)):
+        for seconds, rounds in (('3', 7), ('10', 3)):
             with self.subTest(seconds_of_a_request=seconds):
                 output, requests = run_script(STATUS='422', TAKES=seconds)
                 self.assertEqual(len(ENABLED), output.count('Not registered: '))
@@ -137,7 +137,15 @@ class ScriptTest(unittest.TestCase):
         # The other answer comes at the end of a round that is longer than the limit of the refusals.
         output, requests = run_script(STATUS='422', BROKEN='"Webhook-Notification-Provider"', TAKES='30')
         self.assertEqual(len(ENABLED), output.count('Not registered: '))
-        self.assertEqual(8 * len(ENABLED), len(requests))
+        self.assertEqual(7 * len(ENABLED), len(requests))
+
+    def test_another_answer_when_the_limit_of_the_refusals_passes_keeps_the_job_waiting(self):
+        # One connector stays open. Its request at 300 seconds gets another answer, and the next one registers it.
+        status = '$(t=$(date); case "$*" in (*Webhook-Notification-Provider*) ' \
+                 '[ $t -gt 300 ] || { echo 422; exit; }; [ $t -gt 310 ] || { echo 503; exit; } ;; esac; echo 201)'
+        output, _ = run_script(STATUS=status)
+        self.assertNotIn('Not registered', output)
+        self.assertEqual(len(ENABLED), output.count('Registered: '))
 
     def test_requests_have_the_form_of_their_interface_version(self):
         _, requests = run_script({'core.service.port': 8765, 'commonCredentialProvider.service.port': 9999})

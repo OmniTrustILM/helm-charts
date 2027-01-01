@@ -73,10 +73,8 @@ spec:
           '{{ . }}'{{ end }}
         start=$(date +%s)
         other=$start
-        last=
-        while [ $# -gt 0 ]; do
-          now=$(date +%s)
-          [ $((now - start)) -lt 2400 ] && [ $((now - other)) -lt 300 ] || last=1
+        while true; do
+          failed=
           for request in "$@"; do
             shift
             answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
@@ -88,15 +86,18 @@ spec:
               409) echo "Name or address already registered: $request"; echo "$answer" ;;
               *)
                 [ "$status" = 422 ] || other=$(date +%s)
-                if [ "$last" ]; then
-                  echo "Not registered: $request"
-                  echo "$answer"
-                else
-                  set -- "$@" "$request"
-                fi ;;
+                failed=$(printf '%s\nNot registered: %s\n%s' "$failed" "$request" "$answer")
+                set -- "$@" "$request" ;;
             esac
           done
-          [ $# -eq 0 ] || { echo "Open: $#, last answer: $answer"; sleep 5; }
+          [ $# -gt 0 ] || break
+          now=$(date +%s)
+          if [ $((now - start)) -ge 2400 ] || [ $((now - other)) -ge 300 ]; then
+            echo "$failed"
+            break
+          fi
+          echo "Open: $#, last answer: $answer"
+          sleep 5
         done
       {{- end }}
       {{- if .Values.core.curl.image.args }}

@@ -93,6 +93,10 @@ empty annotation is a decision to leave it out.
 Fail when a component has a test certificate in its own trusted certificates. Core checks its own and the global ones.
 */}}
 {{- define "ilm.validate.testCertificates" -}}
+{{- $demo := (.Values.core.demo).enabled -}}
+{{- if not (or (kindIs "bool" $demo) (kindIs "invalid" $demo)) -}}
+{{- fail (printf "core.demo.enabled must be true or false without quotes, not %s: a template takes every text as true" (toJson $demo)) -}}
+{{- end -}}
 {{- range $name, $_ := omit .Values "core" "global" -}}
 {{- $key := printf "%s.trusted.certificates" $name -}}
 {{- include "core.refuseTestCertificates" (list $.Subcharts.core $key (include "ilm.validate.lookup" (list $.Values $key) | fromJson).value) -}}

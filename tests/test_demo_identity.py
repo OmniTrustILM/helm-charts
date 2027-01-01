@@ -57,6 +57,11 @@ class DemoIdentityTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, f'Set {TRUST} or {CORE_TRUST} to '):
             render('ilm', values)
 
+    def test_demo_switch_takes_no_text(self):
+        # The check is for a user who skips the schema, so the schema must not answer in its place.
+        with self.assertRaisesRegex(AssertionError, 'core.demo.enabled must be true or false'):
+            render('ilm', values_with({'core.demo.enabled': 'false'}), skip_schema=True)
+
     def test_missing_certificates_are_refused(self):
         self.assert_refused(OFF, f'Set {TRUST} or {CORE_TRUST} to ')
         self.assert_refused({**OFF, TRUST: 'own CA'}, f'Set {ADMINISTRATOR} to ', 'core.registerAdmin.source to generated',

@@ -176,7 +176,7 @@ The chart now stops with an error that names the key, unless you set:
 If you never set them, your installation trusts the test CA, and anyone who can reach it can sign in as the test administrator. The chart does not change or remove an administrator that is already registered, so register a new one with the upgrade. This also works if no administrator can sign in now:
 
 1. Set `global.trusted.certificates` to your CA certificates, without the test CA. Remove the test CA also from `trusted.certificates` of every component.
-2. Set `core.registerAdmin.admin.certificate` to your own certificate, and `core.registerAdmin.admin.username` to a user name that does not exist yet. If you set `global.admin.username`, change that one instead, because it takes precedence. Keep the defaults `core.registerAdmin.enabled: true` and `core.registerAdmin.source: external`, otherwise Core does not register this certificate.
+2. Set `core.registerAdmin.admin.certificate` to your own certificate, and `core.registerAdmin.admin.username` to a user name that does not exist yet. If you set `global.admin.username`, change that one instead, because it takes precedence. If your values turned the registration off or changed its source, set `core.registerAdmin.enabled: true` and `core.registerAdmin.source: external` again, otherwise Core does not register this certificate.
 3. Upgrade. Core registers the new administrator with the role `superadmin`, and the test administrator can no longer sign in with the test certificate.
 4. Sign in with your own certificate and delete the test administrator, by default `ilm-admin`.
 

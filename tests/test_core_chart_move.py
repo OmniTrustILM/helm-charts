@@ -32,7 +32,8 @@ CORE_OBJECTS = {
     ('ConfigMap', 'core-scripts-configmap'),
     ('ServiceAccount', 'ilm-sa'),
 }
-# The hook that registered the connectors. An ordinary Job replaces it, and test_registration_jobs.py covers that Job.
+# The job of the baseline that registers the connectors. The job of the tree has another name and is covered by
+# test_registration_jobs.py.
 CONNECTORS_HOOK = ('Job', 'czertainly-develop-register-connectors-job')
 
 

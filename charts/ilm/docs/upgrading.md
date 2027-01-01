@@ -235,7 +235,7 @@ python3 ilm/migrate-values.py --check old.yaml
 
 The converter stops with an error when it has to take a key out of a map, or add one to it, and the map contains a merge key (`<<`) or is used in more than one place through a YAML anchor. It also stops when moving a key would put an anchor after its alias. Write the value out, or define the anchor at the top of the file, and run it again. Maps that move as a whole can contain anchors, aliases and merge keys.
 
-Names in `--set` arguments, in Argo CD parameters and in the annotations of Argo CD Image Updater are not in a values file. Ask for their new names with `--paths`:
+Names in `--set` arguments and in the settings of a deployment tool are not in a values file. Ask for their new names with `--paths`:
 
 ```bash
 python3 ilm/migrate-values.py --paths image.tag,auth.header.certificate
@@ -246,7 +246,7 @@ image.tag -> core.image.tag
 auth.header.certificate -> global.auth.header.certificate
 ```
 
-With a GitOps tool, change the chart version, the values, the parameters and the annotations together. A parameter that still has an old name, also one that exists only in the live application, stops the sync, and nothing is applied.
+With a GitOps tool, change the chart version, the values and every other setting that names a value together. A setting that still has an old name stops the upgrade, and nothing is applied.
 
 Pass the converted file with `-f`. Do not use `--reuse-values` or `--reset-then-reuse-values`: both bring back the values of the installed release with their old keys, and the upgrade stops.
 
@@ -310,16 +310,15 @@ This applies to you with `registerConnectors: true`, which is the default. The j
       app.kubernetes.io/component: register-connectors
   ```
 
-- **Result of the registration:** a successful `helm install` or `helm upgrade` no longer tells you that the job is done. The job repeats a failed registration for about 40 minutes. Its log names every connector as registered, already registered or not registered:
+- **Result of the registration:** a successful `helm install` or `helm upgrade` no longer tells you that the job is done. The job repeats a failed registration for about 40 minutes, or for about 5 minutes when Core refuses all connectors that are left, for example because another connector has the same kinds. Its log names every connector as registered, already registered or not registered:
 
   ```bash
   kubectl -n <namespace> logs -l app.kubernetes.io/component=register-connectors --tail=-1
   ```
 
-  Register a missing connector by hand, or run `helm upgrade` again.
+  Register a missing connector by hand, or run `helm upgrade` again. `Name or address already registered` can also mean that the name belongs to a connector at another address. The next line of the log has the answer of Core.
 
-- **`--wait-for-jobs`:** with this option Helm also waits for ordinary Jobs, so the registration can still fail the release. Leave the option out.
-- **Argo CD:** the job no longer runs with every sync, only when its pod changes, for example with a new chart version or a newly enabled connector. In versions of Argo CD without the sync option `SkipHealthCheck`, a job that cannot start still holds the sync.
+- **`--wait-for-jobs`:** together with `--wait`, Helm also waits for ordinary Jobs, so the registration can still fail the release. Leave the option out.
 - **Job of a failed upgrade:** if an earlier upgrade failed because of the old job, that job can remain. Delete it:
 
   ```bash
@@ -399,7 +398,7 @@ Version 2.x has its own chart and operator manifest, and cannot replace 1.x in p
 **Keep 1.x for now.** Run it from its own chart, in the namespace of the platform. Its address stays the same, so nothing changes in ILM.
 
 1. Create `ejbca-1x.yaml` from the values of the platform: copy the whole `global` block, and put everything from the `ejbcaNgConnector` block, except `enabled`, at the top level. If they call `ilm-lib.*` helpers, keep those names in this file, because this chart still uses the old library.
-2. Set `ejbcaNgConnector.enabled: false` and upgrade the platform. The connector is unavailable until the next step. If a GitOps tool such as Argo CD does the upgrade, make sure that it also deletes the old connector's resources.
+2. Set `ejbcaNgConnector.enabled: false` and upgrade the platform. The connector is unavailable until the next step. If a GitOps tool does the upgrade, make sure that it also deletes the old connector's resources.
 3. Install the connector:
 
    ```bash
@@ -434,7 +433,7 @@ ILM up to 2.21 still uses Utils Service 1.0.2. Its image and chart stay availabl
 - Do not use `--atomic` (`--rollback-on-failure` in Helm 4). With `--wait`, set `--timeout` to `35m` or more.
 - If your saved values set `image.probes.startup.failureThreshold` below 180, remove it: Core needs the time for its database migration. See [Longer Core startup](#longer-core-startup).
 - Pass your values with `-f`, not with `--reuse-values`, and remove old image tags from them. See [Third-party images](#third-party-images).
-- If Argo CD or another tool syncs the release, turn its automatic sync off until the upgrade is done.
+- If a GitOps tool deploys the release, turn its automatic sync off until the upgrade is done.
 :::
 
 Plan a maintenance window and follow this order:
@@ -748,7 +747,7 @@ kubectl delete ingress <existing-ingress-name> --namespace <your-ilm-namespace>
 
 After the three cleanups above, run `helm upgrade` as usual. Helm will create the new resources, and the new Keycloak pod will boot cleanly because the realm in the database now matches the new identifiers.
 
-If you apply the rendered manifest out of band (e.g., `helm template ... | kubectl apply -f -`, or via a GitOps tool such as Argo CD or Flux) instead of running `helm upgrade`, the same three cleanups (steps 1–3) are required before re-applying — the constraints are at the Kubernetes API server / Ingress controller / Keycloak layer, not in Helm.
+If you apply the rendered manifest out of band (e.g., `helm template ... | kubectl apply -f -`, or via a GitOps tool) instead of running `helm upgrade`, the same three cleanups (steps 1–3) are required before re-applying — the constraints are at the Kubernetes API server / Ingress controller / Keycloak layer, not in Helm.
 
 ### Stable identifier going forward
 

@@ -23,15 +23,16 @@ PLACEMENT = {
     'affinity': {'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {'nodeSelectorTerms': [
         {'matchExpressions': [{'key': 'zone', 'operator': 'In', 'values': ['a']}]}]}}},
 }
-# Stubs for the commands of the script. `date` adds a minute with each call, so the limit passes without waiting. `curl`
-# records each request and answers with $STATUS, or with 503 when the request has the text $BROKEN. The first $DOWN
-# requests do not reach Core.
+# Stubs for the commands of the script. The clock advances only with `sleep` and with each request, which takes $TAKES
+# seconds, so the limits pass without waiting. `curl` records each request and answers with $ANSWER and $STATUS, which
+# can be a shell expression, or with 503 when the request has the text $BROKEN. The first $DOWN requests do not reach Core.
 STUBS = {
-    'date': 'n=$(cat "$STATE/clock" 2>/dev/null || echo 0); n=$((n + 60)); echo $n > "$STATE/clock"; echo $n',
-    'sleep': ':',
+    'date': 'cat "$STATE/clock" 2>/dev/null || echo 0',
+    'sleep': 'echo $(($(date) + $1)) > "$STATE/clock"',
     'curl': '''printf '%s\\n' "$*" >> "$STATE/requests"
+sleep "${TAKES:-10}"
 [ "$(wc -l < "$STATE/requests")" -gt "${DOWN:-0}" ] || { printf 'refused\\n000'; exit 7; }
-case "$*" in *"${BROKEN:-nothing}"*) printf 'unreachable\\n503' ;; *) printf '{}\\n%s' "$STATUS" ;; esac''',
+case "$*" in *"${BROKEN:-nothing}"*) printf 'unreachable\\n503' ;; *) printf '%s\\n%s' "${ANSWER:-answer}" "$(eval "echo $STATUS")" ;; esac''',
 }
 
 
@@ -87,12 +88,8 @@ class ConnectorsJobTest(unittest.TestCase):
     def test_helm_does_not_wait_for_the_job(self):
         for renderer in (render, render_upgrade):
             with self.subTest(renderer=renderer.__name__):
-                annotations = connectors_job(renderer=renderer)['metadata']['annotations']
+                annotations = connectors_job(renderer=renderer)['metadata'].get('annotations', {})
                 self.assertEqual([], [key for key in annotations if key.startswith('helm.sh/')])
-
-    def test_argo_cd_does_not_wait_for_the_job(self):
-        self.assertEqual('SkipHealthCheck=true',
-                         connectors_job()['metadata']['annotations']['argocd.argoproj.io/sync-options'])
 
     def test_a_changed_pod_gets_a_new_job(self):
         """Kubernetes refuses a change of the pod template of a Job."""
@@ -117,12 +114,38 @@ class ConnectorsJobTest(unittest.TestCase):
 
 class ScriptTest(unittest.TestCase):
     def test_each_connector_is_registered_once(self):
-        for status, text in (('201', 'Registered: '), ('409', 'Already registered: ')):
+        for status, text in (('201', 'Registered: '), ('409', 'Name or address already registered: ')):
             for renderer in (render, render_upgrade):
                 with self.subTest(status=status, renderer=renderer.__name__):
                     output, requests = run_script(renderer=renderer, STATUS=status)
                     self.assertEqual(len(ENABLED), len(requests))
-                    self.assertEqual(ENABLED, {line.removeprefix(text).split(' ')[0] for line in output.splitlines()})
+                    self.assertEqual(ENABLED, {line.removeprefix(text).split(' ')[0] for line in output.splitlines()
+                                               if line.startswith(text)})
+
+    def test_log_has_the_answer_of_core_to_a_name_it_already_has(self):
+        output, _ = run_script(STATUS='409', ANSWER='identified by X already exists')
+        self.assertEqual(len(ENABLED), output.count('identified by X already exists'))
+
+    def test_connectors_that_core_refuses_end_the_script_early(self):
+        for seconds, rounds in (('3', 7), ('10', 3)):
+            with self.subTest(seconds_of_a_request=seconds):
+                output, requests = run_script(STATUS='422', TAKES=seconds)
+                self.assertEqual(len(ENABLED), output.count('Not registered: '))
+                self.assertEqual(rounds * len(ENABLED), len(requests))
+
+    def test_refused_connectors_do_not_end_the_wait_for_another_one(self):
+        # The other answer comes at the end of a round that is longer than the limit of the refusals.
+        output, requests = run_script(STATUS='422', BROKEN='"Webhook-Notification-Provider"', TAKES='30')
+        self.assertEqual(len(ENABLED), output.count('Not registered: '))
+        self.assertEqual(7 * len(ENABLED), len(requests))
+
+    def test_another_answer_when_the_limit_of_the_refusals_passes_keeps_the_job_waiting(self):
+        # One connector stays open. Its request at 300 seconds gets another answer, and the next one registers it.
+        status = '$(t=$(date); case "$*" in (*Webhook-Notification-Provider*) ' \
+                 '[ $t -gt 300 ] || { echo 422; exit; }; [ $t -gt 310 ] || { echo 503; exit; } ;; esac; echo 201)'
+        output, _ = run_script(STATUS=status)
+        self.assertNotIn('Not registered', output)
+        self.assertEqual(len(ENABLED), output.count('Registered: '))
 
     def test_requests_have_the_form_of_their_interface_version(self):
         _, requests = run_script({'core.service.port': 8765, 'commonCredentialProvider.service.port': 9999})

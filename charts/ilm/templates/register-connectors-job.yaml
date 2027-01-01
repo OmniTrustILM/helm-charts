@@ -58,9 +58,12 @@ spec:
       {{- /*
       The job also runs on upgrade, to register the connectors enabled since and the interfaces a connector has
       gained. Core calls a connector before it registers it, and refuses a name, or a URL and version, it already
-      holds with 409. Any other answer is temporary during a rollout, so the job repeats the open requests in rounds,
-      in which every connector has its turn. It stops after about 40 minutes, because a migration can hold the start of
-      Core for about 30. What it could not register is registered by the next upgrade or by hand.
+      holds with 409. The log has the answer, because the name can belong to a connector at another address. Any other
+      answer is temporary during a rollout, so the job repeats the open requests in rounds, in which every connector
+      has its turn. With 422 Core refuses the connector itself, for example for kinds that another one has. The job
+      stops when this was the answer to every open request for 5 minutes. Else it stops after about 40 minutes,
+      because a migration can hold the start of Core for about 30. What it could not register is registered by the next
+      upgrade or by hand.
       */}}
       command:
       - /bin/sh
@@ -68,28 +71,33 @@ spec:
       - |
         set --{{ range include "ilm.registerConnectors.requests" . | fromJsonArray }} \
           '{{ . }}'{{ end }}
-        deadline=$(( $(date +%s) + 2400 ))
-        last=
-        while [ $# -gt 0 ]; do
-          [ "$(date +%s)" -lt "$deadline" ] || last=1
+        start=$(date +%s)
+        other=$start
+        while true; do
+          failed=
           for request in "$@"; do
             shift
             answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
               --header 'content-type: application/json' --data "${request##* }" \
               "http://core-service:{{ .Values.core.service.port }}/api/$(echo "$request" | cut -d ' ' -f 2)/connector/register" 2>&1)
-            case "$(echo "$answer" | tail -n 1)" in
+            status=$(echo "$answer" | tail -n 1)
+            case "$status" in
               2??) echo "Registered: $request" ;;
-              409) echo "Already registered: $request" ;;
+              409) echo "Name or address already registered: $request"; echo "$answer" ;;
               *)
-                if [ "$last" ]; then
-                  echo "Not registered: $request"
-                  echo "$answer"
-                else
-                  set -- "$@" "$request"
-                fi ;;
+                [ "$status" = 422 ] || other=$(date +%s)
+                failed=$(printf '%s\nNot registered: %s\n%s' "$failed" "$request" "$answer")
+                set -- "$@" "$request" ;;
             esac
           done
-          [ $# -eq 0 ] || { echo "Open: $#, last answer: $answer"; sleep 5; }
+          [ $# -gt 0 ] || break
+          now=$(date +%s)
+          if [ $((now - start)) -ge 2400 ] || [ $((now - other)) -ge 300 ]; then
+            echo "$failed"
+            break
+          fi
+          echo "Open: $#, last answer: $answer"
+          sleep 5
         done
       {{- end }}
       {{- if .Values.core.curl.image.args }}
@@ -100,8 +108,7 @@ spec:
 {{- /*
 The platform runs without its connectors, so their registration must not fail the release. The job is not a hook,
 because Helm waits for a hook and fails the release when its pod cannot start. A job cannot be changed, so its name
-has a hash of the revision and the pod; the next upgrade removes the previous one. Argo CD would wait for the job
-before it runs the hooks of this chart, which the annotation prevents.
+has a hash of the revision and the pod; the next upgrade removes the previous one.
 
 The job waits for Core, so there is none when Core is scaled to zero.
 */}}
@@ -114,8 +121,6 @@ metadata:
   name: "{{ .Release.Name | trunc 34 | trimAll "-." }}-register-connectors-{{ $hash }}"
   labels:
     {{- include "ilm.labels" . | nindent 4 }}
-  annotations:
-    argocd.argoproj.io/sync-options: SkipHealthCheck=true
 spec:
   template:
     {{- $pod | nindent 4 }}

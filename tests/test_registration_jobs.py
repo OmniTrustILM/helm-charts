@@ -23,15 +23,15 @@ PLACEMENT = {
     'affinity': {'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {'nodeSelectorTerms': [
         {'matchExpressions': [{'key': 'zone', 'operator': 'In', 'values': ['a']}]}]}}},
 }
-# Stubs for the commands of the script. `date` adds a minute with each call, so the limit passes without waiting. `curl`
-# records each request and answers with $STATUS, or with 503 when the request has the text $BROKEN. The first $DOWN
-# requests do not reach Core.
+# Stubs for the commands of the script. `date` adds a minute, or $STEP seconds, with each call, so the limit passes
+# without waiting. `curl` records each request and answers with $ANSWER and $STATUS, or with 503 when the request has the
+# text $BROKEN. The first $DOWN requests do not reach Core.
 STUBS = {
-    'date': 'n=$(cat "$STATE/clock" 2>/dev/null || echo 0); n=$((n + 60)); echo $n > "$STATE/clock"; echo $n',
+    'date': 'n=$(cat "$STATE/clock" 2>/dev/null || echo 0); n=$((n + ${STEP:-60})); echo $n > "$STATE/clock"; echo $n',
     'sleep': ':',
     'curl': '''printf '%s\\n' "$*" >> "$STATE/requests"
 [ "$(wc -l < "$STATE/requests")" -gt "${DOWN:-0}" ] || { printf 'refused\\n000'; exit 7; }
-case "$*" in *"${BROKEN:-nothing}"*) printf 'unreachable\\n503' ;; *) printf '{}\\n%s' "$STATUS" ;; esac''',
+case "$*" in *"${BROKEN:-nothing}"*) printf 'unreachable\\n503' ;; *) printf '%s\\n%s' "${ANSWER:-answer}" "$STATUS" ;; esac''',
 }
 
 
@@ -94,6 +94,11 @@ class ConnectorsJobTest(unittest.TestCase):
         self.assertEqual('SkipHealthCheck=true',
                          connectors_job()['metadata']['annotations']['argocd.argoproj.io/sync-options'])
 
+    def test_the_job_does_not_change_the_state_of_the_argo_cd_application(self):
+        annotations = connectors_job()['metadata']['annotations']
+        self.assertEqual('IgnoreExtraneous', annotations['argocd.argoproj.io/compare-options'])
+        self.assertEqual('true', annotations['argocd.argoproj.io/ignore-healthcheck'])
+
     def test_a_changed_pod_gets_a_new_job(self):
         """Kubernetes refuses a change of the pod template of a Job."""
         first, same, changed = (connectors_job(settings)['metadata']['name'] for settings in (
@@ -117,12 +122,27 @@ class ConnectorsJobTest(unittest.TestCase):
 
 class ScriptTest(unittest.TestCase):
     def test_each_connector_is_registered_once(self):
-        for status, text in (('201', 'Registered: '), ('409', 'Already registered: ')):
+        for status, text in (('201', 'Registered: '), ('409', 'Name or address already registered: ')):
             for renderer in (render, render_upgrade):
                 with self.subTest(status=status, renderer=renderer.__name__):
                     output, requests = run_script(renderer=renderer, STATUS=status)
                     self.assertEqual(len(ENABLED), len(requests))
-                    self.assertEqual(ENABLED, {line.removeprefix(text).split(' ')[0] for line in output.splitlines()})
+                    self.assertEqual(ENABLED, {line.removeprefix(text).split(' ')[0] for line in output.splitlines()
+                                               if line.startswith(text)})
+
+    def test_log_has_the_answer_of_core_to_a_name_it_already_has(self):
+        output, _ = run_script(STATUS='409', ANSWER='identified by X already exists')
+        self.assertEqual(len(ENABLED), output.count('identified by X already exists'))
+
+    def test_connectors_that_core_refuses_end_the_script_early(self):
+        output, requests = run_script(STATUS='422', STEP='1')
+        self.assertEqual(len(ENABLED), output.count('Not registered: '))
+        self.assertEqual(61 * len(ENABLED), len(requests))
+
+    def test_refused_connectors_do_not_end_the_wait_for_another_one(self):
+        output, requests = run_script(STATUS='422', BROKEN='"Common-Credential-Connector"', STEP='30')
+        self.assertEqual(len(ENABLED), output.count('Not registered: '))
+        self.assertEqual(80 * len(ENABLED), len(requests))
 
     def test_requests_have_the_form_of_their_interface_version(self):
         _, requests = run_script({'core.service.port': 8765, 'commonCredentialProvider.service.port': 9999})

@@ -310,16 +310,16 @@ This applies to you with `registerConnectors: true`, which is the default. The j
       app.kubernetes.io/component: register-connectors
   ```
 
-- **Result of the registration:** a successful `helm install` or `helm upgrade` no longer tells you that the job is done. The job repeats a failed registration for about 40 minutes. Its log names every connector as registered, already registered or not registered:
+- **Result of the registration:** a successful `helm install` or `helm upgrade` no longer tells you that the job is done. The job repeats a failed registration for about 40 minutes, or for about 5 minutes when Core refuses all connectors that are left, for example because another connector has the same kinds. Its log names every connector as registered, already registered or not registered:
 
   ```bash
   kubectl -n <namespace> logs -l app.kubernetes.io/component=register-connectors --tail=-1
   ```
 
-  Register a missing connector by hand, or run `helm upgrade` again.
+  Register a missing connector by hand, or run `helm upgrade` again. `Name or address already registered` can also mean that the name belongs to a connector at another address. The next line of the log has the answer of Core.
 
-- **`--wait-for-jobs`:** with this option Helm also waits for ordinary Jobs, so the registration can still fail the release. Leave the option out.
-- **Argo CD:** the job no longer runs with every sync, only when its pod changes, for example with a new chart version or a newly enabled connector. In versions of Argo CD without the sync option `SkipHealthCheck`, a job that cannot start still holds the sync.
+- **`--wait-for-jobs`:** together with `--wait`, Helm also waits for ordinary Jobs, so the registration can still fail the release. Leave the option out.
+- **Argo CD:** the job no longer runs with every sync, only when its pod changes, for example with a new chart version or a newly enabled connector. Without pruning, the earlier jobs stay in the cluster until you delete them. They do not make the application `OutOfSync`, and an open registration does not make it `Progressing`. With `core.registerAdmin.source: generated` and Argo CD before 3.7, which has no sync option `SkipHealthCheck`, a job that cannot start or still repeats a registration holds the sync. The hook that makes Core trust the administrator certificate and creates `admin-secret` runs only after it.
 - **Job of a failed upgrade:** if an earlier upgrade failed because of the old job, that job can remain. Delete it:
 
   ```bash

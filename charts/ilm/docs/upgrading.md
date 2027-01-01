@@ -319,7 +319,6 @@ This applies to you with `registerConnectors: true`, which is the default. The j
   Register a missing connector by hand, or run `helm upgrade` again. `Name or address already registered` can also mean that the name belongs to a connector at another address. The next line of the log has the answer of Core.
 
 - **`--wait-for-jobs`:** together with `--wait`, Helm also waits for ordinary Jobs, so the registration can still fail the release. Leave the option out.
-- **Argo CD:** the job no longer runs with every sync, only when its pod changes, for example with a new chart version or a newly enabled connector. Without pruning, the earlier jobs stay in the cluster until you delete them. They do not make the application `OutOfSync`, and an open registration does not make it `Progressing`. With `core.registerAdmin.source: generated` and Argo CD before 3.7, which has no sync option `SkipHealthCheck`, a job that cannot start or still repeats a registration holds the sync. The hook that makes Core trust the administrator certificate and creates `admin-secret` runs only after it.
 - **Job of a failed upgrade:** if an earlier upgrade failed because of the old job, that job can remain. Delete it:
 
   ```bash

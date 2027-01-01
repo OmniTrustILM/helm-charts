@@ -87,17 +87,8 @@ class ConnectorsJobTest(unittest.TestCase):
     def test_helm_does_not_wait_for_the_job(self):
         for renderer in (render, render_upgrade):
             with self.subTest(renderer=renderer.__name__):
-                annotations = connectors_job(renderer=renderer)['metadata']['annotations']
+                annotations = connectors_job(renderer=renderer)['metadata'].get('annotations', {})
                 self.assertEqual([], [key for key in annotations if key.startswith('helm.sh/')])
-
-    def test_argo_cd_does_not_wait_for_the_job(self):
-        self.assertEqual('SkipHealthCheck=true',
-                         connectors_job()['metadata']['annotations']['argocd.argoproj.io/sync-options'])
-
-    def test_the_job_does_not_change_the_state_of_the_argo_cd_application(self):
-        annotations = connectors_job()['metadata']['annotations']
-        self.assertEqual('IgnoreExtraneous', annotations['argocd.argoproj.io/compare-options'])
-        self.assertEqual('true', annotations['argocd.argoproj.io/ignore-healthcheck'])
 
     def test_a_changed_pod_gets_a_new_job(self):
         """Kubernetes refuses a change of the pod template of a Job."""

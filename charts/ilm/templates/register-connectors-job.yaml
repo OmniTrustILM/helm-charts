@@ -109,10 +109,6 @@ The platform runs without its connectors, so their registration must not fail th
 because Helm waits for a hook and fails the release when its pod cannot start. A job cannot be changed, so its name
 has a hash of the revision and the pod; the next upgrade removes the previous one.
 
-The annotations are for Argo CD. Without pruning it keeps the previous job, which must not make the application
-OutOfSync. An open registration must not make it Progressing, and must not hold back the hooks of this chart; for the
-hooks, Argo CD before 3.7 has no option.
-
 The job waits for Core, so there is none when Core is scaled to zero.
 */}}
 {{- if and .Values.registerConnectors (or .Values.core.autoscaling.enabled (gt (float64 (include "ilm.core.effectiveReplicaCount" .)) 0.0)) }}
@@ -124,10 +120,6 @@ metadata:
   name: "{{ .Release.Name | trunc 34 | trimAll "-." }}-register-connectors-{{ $hash }}"
   labels:
     {{- include "ilm.labels" . | nindent 4 }}
-  annotations:
-    argocd.argoproj.io/compare-options: IgnoreExtraneous
-    argocd.argoproj.io/ignore-healthcheck: "true"
-    argocd.argoproj.io/sync-options: SkipHealthCheck=true
 spec:
   template:
     {{- $pod | nindent 4 }}

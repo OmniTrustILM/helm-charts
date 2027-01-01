@@ -39,7 +39,7 @@ metadata:
     {{- end }}
   {{- end }}
 spec:
-  {{- if semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion }}
+  {{- if semverCompare ">=1.18-0" .Capabilities.KubeVersion.Version }}
   ingressClassName: {{ .Values.ingress.class | quote }}
   {{- end }}
   tls:

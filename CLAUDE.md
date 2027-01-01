@@ -88,7 +88,7 @@ The release order and the steps are in the README, section "Release". This is ho
 
 - Test values for various deployment scenarios are in `charts/ilm/ci/` and `tests/values/`
 - A value of a component, its default or its template is changed in the repository of that component, not here. The values of Core are in [core](https://github.com/OmniTrustILM/core), `deploy/charts/core`
-- Dummy certificates in `dummy-certificates/` are included by default for dev/testing
+- The certificates in `dummy-certificates/` are for demos and tests. Core's chart contains the CA and the administrator certificate and uses them only with `core.demo.enabled: true`, so a values file in `ci/` or `tests/values/` needs this switch or its own certificates
 - Every chart except `ilm` is released from its own repository. The comment above each dependency in `charts/ilm/Chart.yaml` names it, and `list-chart-versions.sh` reads it from there, so keep the form of the comment. Never add the folder of another chart here: the publish workflow would push a second, competing version and move its `0.0.0` tag. `tests/test_chart_folders.py` refuses it
 - To add a subchart, release it from its own repository, then add a dependency entry with that comment in `charts/ilm/Chart.yaml`
 - The umbrella pins each subchart to an exact version. After changing a pin, run `./update-all-dependencies.sh` and commit `Chart.lock`; otherwise the workflow fails because the lock file is out of sync

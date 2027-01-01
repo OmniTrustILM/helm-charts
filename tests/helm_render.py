@@ -61,7 +61,7 @@ def synthetic_values(chart):
         values['otpkiConnector']['otpki'] = values.pop('otpki')
         values['messagingService'] = {'messaging': values.pop('messaging')}
         values['global']['hostName'] = 'ilm.example.invalid'
-        values['core'] = {'registerAdmin': {'enabled': False}}
+        values['core'] = {'registerAdmin': {'enabled': False}, 'demo': {'enabled': True}}
     return values
 
 

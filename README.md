@@ -96,5 +96,5 @@ For more information, see [Create a Secret by providing credentials on the comma
 The dummy certification authority is pre-built in this repository that can be used for development and testing purposes.
 You can find it in the [dummy-certificates](dummy-certificates).
 
-The dummy certificates are included by default in the values of the Helm charts. You can install platform with the dummy certificates and access its functions.
-Dummy CA can be replaced anytime.
+The charts do not use the dummy certificates by default. For a demo or for development, set `core.demo.enabled: true` to install the platform with them.
+Their private keys are public, so never use them in production.

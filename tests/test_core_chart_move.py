@@ -62,6 +62,17 @@ class AllowedMove:
         return key in self.objects and difference in both and all(half in differences_of_object for half in both)
 
 
+@dataclass(frozen=True)
+class AllowedAddition:
+    """A field of an object that may come with the given value."""
+    key: tuple
+    path: tuple
+    value: list
+
+    def covers(self, key, difference, _):
+        return key == self.key and difference == (self.path, ABSENT, self.value)
+
+
 POD_ANNOTATIONS = ('spec', 'template', 'metadata', 'annotations')
 # The fields of the other objects that may differ with every values file.
 ALLOWED_CHANGES = (
@@ -71,6 +82,14 @@ ALLOWED_CHANGES = (
 # The gateway hashes its configuration with the header of the global values, which did not hold it before.
 GATEWAY_CHECKSUM = AllowedChange(frozenset({('Deployment', 'api-gateway-deployment')}),
                                  (*POD_ANNOTATIONS, 'checksum/config'))
+# The authentication service reads the trusted certificates also when only the values of Core hold them.
+AUTH_DEPLOYMENT = ('Deployment', 'auth-deployment')
+AUTH_TRUST = (
+    AllowedAddition(AUTH_DEPLOYMENT, ('spec', 'template', 'spec', 'volumes'), [
+        {'name': 'trusted-certificates-volume', 'secret': {'defaultMode': 420, 'secretName': 'trusted-certificates'}}]),
+    AllowedAddition(AUTH_DEPLOYMENT, ('spec', 'template', 'spec', 'containers', 0, 'volumeMounts'), [
+        {'name': 'trusted-certificates-volume', 'mountPath': '/etc/ssl/certs', 'readOnly': True}]),
+)
 
 KEYCLOAK = {'global': {'keycloak': {'enabled': True, 'clientSecret': 'kc-secret'}, 'hostName': 'ilm.example.com'}}
 MCP = {'global': {'mcp': {'enabled': True, 'clientSecret': 'mcp-secret'}}}
@@ -132,6 +151,11 @@ def old_values():
     return {'no values': '', **files, **changed}
 
 
+def with_demo(values):
+    """The values with the switch for the test certificates, which were defaults. The converter does not set it."""
+    return merged(values, {'core': {'demo': {'enabled': True}}})
+
+
 def by_name(objects):
     result = {(obj['kind'], obj['metadata']['name']): obj for obj in objects}
     if len(result) != len(objects):
@@ -166,7 +190,8 @@ def platform_objects(before, after):
 def allowed_changes(values):
     """The changes that values in the old layout may cause."""
     header_moves = values.get('auth', {}).get('header', {}).get('certificate')
-    return (*ALLOWED_CHANGES, GATEWAY_CHECKSUM) if header_moves else ALLOWED_CHANGES
+    global_trust = values.get('global', {}).get('trusted', {}).get('certificates')
+    return (*ALLOWED_CHANGES, *((GATEWAY_CHECKSUM,) if header_moves else ()), *(() if global_trust else AUTH_TRUST))
 
 
 def unexpected_changes(before, after, allowed=ALLOWED_CHANGES):
@@ -186,7 +211,7 @@ class CoreChartMoveTest(unittest.TestCase):
                 values = yaml.safe_load(text) or {}
                 before, after = platform_objects(
                     by_name(render_commit(BASELINE_COMMIT, values)),
-                    by_name(render('ilm', yaml.safe_load(convert(text)) or {})))
+                    by_name(render('ilm', with_demo(yaml.safe_load(convert(text)) or {}))))
                 jobs = by_name(connectors_jobs(after.values()))
                 self.assertEqual(CONNECTORS_HOOK in before, len(jobs) == 1)
                 before.pop(CONNECTORS_HOOK, None)
@@ -253,11 +278,20 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(2, len(list(unexpected_changes({('Ingress', 'b'): {'old': 'x'}},
                                                         {('Ingress', 'b'): {'new': 'x'}}, (move,)))))
 
+    def test_a_field_that_may_come_has_to_have_its_value(self):
+        addition = AllowedAddition(('Deployment', 'a'), ('new',), ['x'])
+        cases = {'come': ({}, {'new': ['x']}, 0), 'come with another value': ({}, {'new': ['y']}, 1),
+                 'changed': ({'new': ['y']}, {'new': ['x']}, 1), 'gone': ({'new': ['x']}, {}, 1)}
+        for name, (old, new, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(expected, len(list(unexpected_changes({addition.key: old}, {addition.key: new},
+                                                                       (addition,)))))
+
     def test_selectors_and_pod_labels_may_not_change(self):
         old, new = ({'spec': {'selector': {'matchLabels': {'app.kubernetes.io/version': version}},
                               'template': {'metadata': {'labels': {'helm.sh/chart': version}}}}}
                     for version in ('1', '2'))
-        self.assertEqual(2, len(self.changes('Deployment', 'auth-service-deployment', old, new)))
+        self.assertEqual(2, len(self.changes('Deployment', 'auth-deployment', old, new)))
 
     def test_gateway_checksum_may_change_only_when_the_header_moves(self):
         key = ('Deployment', 'api-gateway-deployment')

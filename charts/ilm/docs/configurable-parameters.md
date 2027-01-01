@@ -32,6 +32,7 @@ Global values are used to define common parameters for the chart and all its sub
 | global.database.pgBouncer.port              | `5432`                 | Port on which is the pgBouncer listening                              |
 | global.database.socketTimeoutSeconds        | `""`                   | Seconds Core and the scheduler wait for a database reply before they give up on the connection, e.g. `30`; their migrations keep no timeout. See [Database socket timeout](https://github.com/OmniTrustILM/operator/blob/main/docs/site/custom-resources/platform.md#database-socket-timeout) |
 | global.trusted.certificates                 | `""`                   | List of additional CA certificates that should be trusted             |
+| global.trusted.platformSecret               | `true`                 | Components without trusted certificates of their own read the Secret `trusted-certificates`. It holds `global.trusted.certificates`, or `core.trusted.certificates` when the global value is empty |
 | global.httpProxy                            | `""`                   | Proxy to be used to access external resources through http            |
 | global.httpsProxy                           | `""`                   | Proxy to be used to access external resources through https           |
 | global.noProxy                              | `""`                   | Defines list of external resources that should not use proxy settings |
@@ -105,7 +106,8 @@ Core has its own [chart](https://github.com/OmniTrustILM/core/tree/main/deploy/c
 | core.database.username                            | `"ilmuser"`                 | Username to access the database |
 | core.database.password                            | `"your-strong-password"`    | Password to access the database |
 | core.database.socketTimeoutSeconds                | `""`                        | Core's database socket timeout in seconds, used when `global.database.socketTimeoutSeconds` is empty |
-| core.trusted.certificates                         | `"ILM Dummy Root CA"`       | List of additional CA certificates that should be trusted |
+| core.trusted.certificates                         | `""`                        | CA certificates that the platform trusts, in PEM format. Required when `global.trusted.certificates` is empty and the demo is off |
+| core.demo.enabled                                 | `false`                     | Uses a test CA and a test administrator where no certificate is set. Their private keys are public, so never use it in production |
 | core.image.registry                               | `hub.omnitrustregistry.com` | Docker registry name for the image |
 | core.image.repository                             | `ilm`                       | Docker image repository name |
 | core.image.name                                   | `core`                      | Docker image name |
@@ -127,7 +129,7 @@ Core has its own [chart](https://github.com/OmniTrustILM/core/tree/main/deploy/c
 | core.volumes.ephemeral.custom                     | `{}`                        | Custom definition of the ephemeral volume for `custom` type |
 | core.registerAdmin.enabled                        | `true`                      | Whether the administrator should be registered |
 | core.registerAdmin.source                         | `external`                  | Source of the administrator certificate: <ul> <li>`external` means that the certificate is provided in `core.registerAdmin.admin.certificate`</li> <li>`generated` generates an internal admin CA and issues the administrator certificate from it</li> </ul> |
-| core.registerAdmin.admin.certificate              | `"ILM Administrator"`       | Administrator certificate in PEM format |
+| core.registerAdmin.admin.certificate              | `""`                        | Administrator certificate in PEM format. Required with `core.registerAdmin.source: external`, unless the demo is on |
 | core.registerAdmin.admin.description              | `"ILM Admin"`               | Description for the administrator |
 | core.registerAdmin.admin.username                 | `"ilm-admin"`               | Initial administrator username |
 | core.registerAdmin.admin.password                 | `"your-strong-password"`    | Initial administrator password |

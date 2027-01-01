@@ -402,6 +402,27 @@ def template_warnings(node, path=''):
         yield from template_warnings(value, child_path)
 
 
+def certificate_warnings(values):
+    """A warning for each certificate that the file lacks and that had a test certificate as its default."""
+    def get(path):
+        node = values
+        for key in split_path(path):
+            node = node.get(key) if isinstance(node, dict) else None
+        return node
+
+    if get('core.demo.enabled'):
+        return
+    hint = 'the test certificate is no longer the default; for a demo, set core.demo.enabled to true'
+    if not get('global.trusted.certificates') and not get('core.trusted.certificates'):
+        yield (f'no trusted certificate is set in this file; the chart needs global.trusted.certificates or '
+               f'core.trusted.certificates, {hint}')
+    administrator = 'core.registerAdmin'
+    if (get(f'{administrator}.enabled') is not False and get(f'{administrator}.source') in (None, 'external')
+            and not get(f'{administrator}.admin.certificate')):
+        yield (f'no certificate of the administrator is set in this file; the chart needs {administrator}.admin.certificate, '
+               f'{administrator}.source: generated or {administrator}.enabled: false, {hint}')
+
+
 def is_under(path, prefix):
     return path == prefix or path.startswith((f'{prefix}.', f'{prefix}['))
 
@@ -457,7 +478,7 @@ def migrate(file, keys, check):
         return 1 if converter.changes else 0
     for change in converter.changes:
         print(change, file=sys.stderr)
-    for warning in template_warnings(converter.file.values):
+    for warning in chain(template_warnings(converter.file.values), certificate_warnings(converter.file.values)):
         print(f'WARNING: {warning}', file=sys.stderr)
     sys.stdout.write(''.join(converter.file.lines) if converter.changes else text)
     return 0

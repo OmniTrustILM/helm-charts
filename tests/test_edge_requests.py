@@ -14,8 +14,6 @@ BACKENDS = {
     'rabbitmq': 'messaging-service:15672',
     'mcp': 'mcp-server-service:8080',
 }
-# The chart still removes the prefix /mq; the requests expect it, because RabbitMQ serves these paths under it in 2.22.0.
-PREFIX_STILL_REMOVED = {'GET /mq/', 'GET /mq/api/overview'}
 
 
 def kong_routes(config):
@@ -61,8 +59,6 @@ class EdgeRequestsTest(unittest.TestCase):
                 if 'backend' in expected:
                     expected['backend'] = BACKENDS[expected['backend']]
                 actual = answer(self.routes, entry['request'])
-                if entry['request'] in PREFIX_STILL_REMOVED:
-                    actual['path'] = '/mq' + actual['path']
                 self.assertEqual(expected, actual)
 
     def test_every_route_has_a_request(self):

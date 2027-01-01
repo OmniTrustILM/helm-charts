@@ -35,6 +35,8 @@ REFUSED_SETTINGS = (
      r'\bapiGateway[./]autoscaling[./]minReplicas\b.*\bremoved, '),
     (('ingress', 'class'), NO_VALUE, r'\brequires ingress\.class\b.*\bdefault was nginx\b'),
     (('ingress', 'annotations', AUTH_TLS_SECRET), NO_VALUE, rf'(?m)^ *{re.escape(AUTH_TLS_SECRET)}: '),
+    (('core', 'demo', 'enabled'), NO_VALUE,
+     r'\bglobal\.trusted\.certificates holds a test certificate\b.*\bset core\.demo\.enabled to true\b'),
 )
 
 

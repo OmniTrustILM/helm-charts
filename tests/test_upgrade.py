@@ -19,9 +19,11 @@ REFUSED_KEY = 'apiGateway.autoscaling.minReplicas'
 VARIANT_ERROR = "- at '/apiGateway/autoscaling/minReplicas': value must be 'removed, no template read it'"
 # What the chart says about each variant, in the order of the settings
 VARIANT_ERRORS = (VARIANT_ERROR, '  ingress.enabled (true) requires ingress.class, the name. The former default was nginx.',
-                  f'  lacks these annotations:\n\n    {upgrade.AUTH_TLS_SECRET}: "x"\n')
+                  f'  lacks these annotations:\n\n    {upgrade.AUTH_TLS_SECRET}: "x"\n',
+                  'global.trusted.certificates holds a test certificate. For a demo, set core.demo.enabled to true')
 INGRESS = {'enabled': True, 'class': 'nginx', 'annotations': {upgrade.AUTH_TLS_SECRET: 'x', 'other': 'y'}}
-CONVERTED = {'core': {'image': {'tag': 'x'}}, 'apiGateway': {'autoscaling': {'enabled': False}}, 'ingress': INGRESS}
+CONVERTED = {'core': {'image': {'tag': 'x'}, 'demo': {'enabled': True}},
+             'apiGateway': {'autoscaling': {'enabled': False}}, 'ingress': INGRESS}
 INSTALLED = [{'revision': 1, 'status': 'deployed'}]
 OLD_VALUES = str(upgrade.ROOT / 'my-values.yaml')
 
@@ -220,7 +222,8 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.variants, [
             {**CONVERTED, 'apiGateway': {'autoscaling': {'enabled': False, 'minReplicas': 2}}},
             {**CONVERTED, 'ingress': {'enabled': True, 'annotations': INGRESS['annotations']}},
-            {**CONVERTED, 'ingress': {**INGRESS, 'annotations': {'other': 'y'}}}])
+            {**CONVERTED, 'ingress': {**INGRESS, 'annotations': {'other': 'y'}}},
+            {**CONVERTED, 'core': {'image': {'tag': 'x'}, 'demo': {}}}])
 
     def test_every_variant_must_be_refused(self):
         names = [f'the converted values with {REFUSED_KEY}', 'the converted values without ingress.class',

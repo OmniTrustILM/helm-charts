@@ -48,6 +48,8 @@ global:
       enabled: true
 
 core:
+  demo:
+    enabled: true
   image:
     tag: develop-latest
     pullPolicy: Always

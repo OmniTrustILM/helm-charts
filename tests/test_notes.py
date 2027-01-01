@@ -49,6 +49,11 @@ class NotesTest(unittest.TestCase):
         self.assertIn('http://127.0.0.1:8080/ui/ ', self.notes(path))
         self.assertIn('  https://ilm.example.invalid/ui/\n', self.notes({**path, 'ingress.enabled': True, 'ingress.class': 'traefik'}))
 
+    def test_demo_gives_a_warning(self):
+        warning = 'WARNING: The demo is on (core.demo.enabled: true)'
+        self.assertIn(warning, self.notes({}))
+        self.assertNotIn(warning, self.notes({'core.demo.enabled': False, 'global.trusted.certificates': 'own CA'}))
+
 
 if __name__ == '__main__':
     unittest.main()

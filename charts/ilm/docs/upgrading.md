@@ -127,7 +127,7 @@ If your values already contain one of these keys, it takes effect with the upgra
 
 #### Dependency tags
 
-The key `tags` is refused. Setting a tag to `false` had no effect for an optional component. For the others, it stopped the chart with an error or left out a part that ILM needs. To switch off an optional component, use its own key, for example `commonCredentialProvider.enabled: false`. The gateway, the UI, the authentication service, the OPA policies and the scheduler are always installed.
+The key `tags` is refused. Setting a tag to `false` had no effect for an optional component. For the others, it stopped the chart with an error or left out a part that ILM needs. To switch off an optional component, use its own key, for example `commonCredentialProvider.enabled: false`. The authentication service, the OPA policies and the scheduler are always installed. The gateway and the UI have [switches of their own](#new-switches).
 
 #### Ingress
 

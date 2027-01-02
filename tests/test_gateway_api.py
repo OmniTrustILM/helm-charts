@@ -72,10 +72,12 @@ class HTTPRouteTest(unittest.TestCase):
 
     def test_host_name_is_the_one_of_the_platform(self):
         self.assertEqual(['ilm.example.invalid'], self.route(ON)['hostnames'])
-        self.assertEqual(['own.example.com'], self.route({
-            **ON, 'global.hostName': '', 'global.keycloak.enabled': False, 'hostName': 'own.example.com'})['hostnames'])
         names = ['a.example.com', 'b.example.com']
         self.assertEqual(names, self.route({**ON, 'gatewayApi.hostnames': names})['hostnames'])
+
+    def test_name_is_the_one_of_core(self):
+        route, = routes({**ON, 'core.fullnameOverride': 'own-name'})
+        self.assertEqual('own-name', route['metadata']['name'])
 
     def test_kong_gets_everything(self):
         for settings in (ON, {**EVERYTHING, GATEWAY: True}):
@@ -154,8 +156,8 @@ class GatewayApiCheckTest(ValueChecksTest):
                                     'gatewayApi.enabled (true) requires gatewayApi.parentRefs')
 
     def test_host_name_is_required(self):
-        self.assert_refused({**ON, 'global.hostName': '', 'hostName': '', 'global.keycloak.enabled': False},
-                            'gatewayApi.enabled (true) requires a host name')
+        self.assert_refused({**ON, 'global.hostName': '', 'global.keycloak.enabled': False},
+                            'gatewayApi.enabled (true) requires a host name: set global.hostName or gatewayApi.hostnames')
 
     def test_switch_must_not_be_a_text(self):
         self.assert_refused({**ON, 'gatewayApi.enabled': 'false'}, 'gatewayApi.enabled must be true or false')

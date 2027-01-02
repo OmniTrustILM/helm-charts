@@ -26,6 +26,8 @@ CORE_OBJECTS = {
     # with the nameOverride of a variant
     ('Pod', 'czertainly-develop-custom-core-test-connection'),
     ('Pod', 'czertainly-develop-ilm-test-connection'),
+    # with the fullnameOverride of a variant
+    ('Pod', 'custom-full-test-connection'),
     ('Service', 'core-service'),
     ('Service', 'core-service-headless'),
     ('Secret', 'core-secret'),
@@ -129,6 +131,9 @@ def variants(certificate):
             'auth': {'header': {'certificate': 'X-Foo'}}, 'apiGateway': {'logging': {'request': True}}},
         'external messaging': EXTERNAL_MESSAGING,
         'ingress': {'ingress': {'enabled': True}},
+        'ingress with a host name': {'ingress': {'enabled': True}, 'hostName': 'ilm.example.com'},
+        'both host names': merged(KEYCLOAK, {'ingress': {'enabled': True}, 'hostName': 'other.example.com'}),
+        'full name': {'fullnameOverride': 'custom-full'},
         'name': {'nameOverride': 'custom-core'},
         'empty name': {'nameOverride': ''},
         'name without a value': {'nameOverride': None},
@@ -148,7 +153,7 @@ def old_values():
     certificate = yaml.safe_load((chart / 'values.yaml').read_text())['registerAdmin']['admin']['certificate']
     changed = {name: yaml.safe_dump(merged(basic, change), sort_keys=False)
                for name, change in variants(certificate).items()}
-    return {'no values': '', **files, **changed}
+    return {'no values': '', 'nothing but the ingress': 'ingress:\n  enabled: true\n', **files, **changed}
 
 
 def with_demo(values):

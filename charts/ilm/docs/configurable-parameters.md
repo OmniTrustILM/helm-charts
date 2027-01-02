@@ -6,6 +6,8 @@ sidebar_position: 2
 
 You can also Specify each parameter using the `--set` or `--set-file` argument to `helm install`.
 
+A setting that several charts share is under `global`, a setting of one component is in the section of that component, for example `core` or `apiGateway`, and the settings of the platform's own objects, such as the Ingress, are at the top level.
+
 ## Global parameters
 
 Global values are used to define common parameters for the chart and all its sub-charts by exactly the same name.
@@ -36,7 +38,7 @@ Global values are used to define common parameters for the chart and all its sub
 | global.httpProxy                            | `""`                   | Proxy to be used to access external resources through http            |
 | global.httpsProxy                           | `""`                   | Proxy to be used to access external resources through https           |
 | global.noProxy                              | `""`                   | Defines list of external resources that should not use proxy settings |
-| global.hostName                             | `""`                   | Global hostname of the running instance                               |
+| global.hostName                             | `""`                   | Hostname (FQDN) of the platform. Required with `ingress.enabled: true` or `global.keycloak.enabled: true`, and with `gatewayApi.enabled: true` unless `gatewayApi.hostnames` is set |
 | global.apiGateway.enabled                   | `true`                 | Installs the API gateway, Kong. With `false`, set [`gatewayApi.enabled`](#httproute-for-the-gateway-api) to route the public paths from a Gateway of yours, or route them to the services yourself, see [Public Routes](https://docs.otilm.com/docs/certificate-key/installation-guide/deployment/routes). `apiGateway.enabled` has no effect |
 | global.feAdministrator.enabled              | `true`                 | Installs the administrator UI and its route in the API gateway. With `apiGateway.config.custom`, remove the route from your configuration yourself. `feAdministrator.enabled` has no effect |
 | global.feAdministrator.postLogoutUrl        | `""`                   | Address after sign-out, for a UI that is served from another address, for example `https://ilm-ui.example.com/`. When it is empty, the address is `https://<global.hostName>/administrator/`. Core registers it and the bundled Keycloak allows it. For a running installation, see [Address after sign-out](./upgrading.md#address-after-sign-out) |
@@ -94,6 +96,8 @@ Core has its own [chart](https://github.com/OmniTrustILM/core/tree/main/deploy/c
 
 | Parameter                                         | Default value               | Description |
 |---------------------------------------------------|-----------------------------|-------------|
+| core.nameOverride                                 | `platform-core`             | Name of Core, used as the `app.kubernetes.io/name` selector label value and in the name of the optional Ingress and `HTTPRoute`. Pinned to keep selectors and resource names stable across chart renames; changing this requires manual cleanup of existing Deployments and Ingresses |
+| core.fullnameOverride                             | `""`                        | Full name of the optional Ingress and `HTTPRoute`, and of the ServiceAccount when it has no name of its own. When it is empty, the name is built from the release name and `core.nameOverride` |
 | core.replicaCount                                 | `1`                         | Number of replicas, used when `global.replicaCount` is not set |
 | core.autoscaling.enabled                          | `false`                     | Leaves the number of replicas out of the workload, so that an autoscaler of your own can control it. The chart does not create an autoscaler |
 | core.autoscaling.maxReplicas                      | `100`                       | Highest number of replicas of your autoscaler. With `core.autoscaling.enabled`, a value above `1` counts as more than one replica, which `core.platformInstanceId` does not allow |
@@ -178,8 +182,6 @@ A chart cannot read the values of another chart that it does not contain. These 
 
 | Parameter                                          | Default value   | Must equal                                        |
 |----------------------------------------------------|-----------------|---------------------------------------------------|
-| core.nameOverride                                  | `platform-core` | `nameOverride`                                    |
-| core.fullnameOverride                              | `""`            | `fullnameOverride`                                |
 | core.platform.authService.port                     | `8080`          | `authService.service.port`                        |
 | core.platform.authOpaPolicies.port                 | `8080`          | `authOpaPolicies.service.port`                    |
 | core.platform.schedulerService.port                | `8080`          | `schedulerService.service.port`                   |
@@ -331,9 +333,6 @@ The following values configure the parts of the platform that belong to no singl
 
 | Parameter                            | Default value                            | Description |
 |--------------------------------------|------------------------------------------|-------------|
-| nameOverride                         | `platform-core`                          | Override for the chart name. `core.nameOverride` must have the same value. Used as the `app.kubernetes.io/name` selector label value and as input to the `ilm.fullname` helper (which names the optional Ingress resource). Pinned to keep selectors and resource names stable across chart renames; changing this requires manual cleanup of existing Deployments and Ingresses. |
-| fullnameOverride                     | `""`                                     | Override for the fully qualified app name. `core.fullnameOverride` must have the same value. |
-| hostName                             | `ilm.local`                              | Hostname (FQDN) for the platform. Keycloak, Core and MCP do not read it, they need `global.hostName` |
 | ingress.enabled                      | `false`                                  | Install ingress resource. Requires `global.apiGateway.enabled: true` |
 | ingress.certificate.source           | `internal`                               | Source for the ingress TLS certificate: <ul> <li>`external` for certificate provided as secret defined in `ingress.tls.secretName`</li> <li>`internal` will generate internal CA and TLS certificate to be used</li> </ul> |
 | ingress.class                        | `""`                                     | Name of the `IngressClass` of your Ingress controller. Required with `ingress.enabled: true` |
@@ -341,7 +340,7 @@ The following values configure the parts of the platform that belong to no singl
 | ingress.tls.secretName               | `ilm-ingress-tls`                        | Ingress TLS certificate and private key secret name |
 | gatewayApi.enabled                   | `false`                                  | Creates an `HTTPRoute` for a Gateway of yours, see [HTTPRoute for the Gateway API](#httproute-for-the-gateway-api) |
 | gatewayApi.parentRefs                | `[]`                                     | Gateways that the route attaches to, in the form of `spec.parentRefs` of an `HTTPRoute`. Required with `gatewayApi.enabled: true`. Without `sectionName` the route serves every listener of the Gateway that accepts it, also one for plain HTTP |
-| gatewayApi.hostnames                 | `[]`                                     | Host names of the route. When it is empty, the route has `global.hostName`, or `hostName` when that is empty too |
+| gatewayApi.hostnames                 | `[]`                                     | Host names of the route. When it is empty, the route has `global.hostName` |
 | gatewayApi.timeouts.request          | `""`                                     | Limit for a whole request, for example `60s`. It also ends the event streams of the MCP server. When it is empty, the limit of your Gateway applies |
 | nodeSelector                         | `{}`                                     | Labels of the nodes that the jobs may run on that register the administrator and the connectors. For the pods of a component, set the key under the key of that component, for example `core.nodeSelector` or `apiGateway.nodeSelector` |
 | tolerations                          | `[]`                                     | Node taints that these jobs tolerate |
@@ -412,7 +411,7 @@ ingress:
 
 ## MCP server parameters
 
-The chart installs the [MCP server chart](https://github.com/OmniTrustILM/mcp-server/blob/main/deploy/charts/mcp-server/README.md) as its dependency `mcpServer`, whose README describes all of its values. MCP needs ILM 2.21.0 or later and `global.hostName`: the MCP chart does not see this chart's top-level `hostName`. In `managed` mode the bundled Keycloak must run an image built with the features `token-exchange-delegation`, `parameterized-scopes` and, unless `global.mcp.cimd.enabled` is `false`, `cimd`; `start --optimized` does not add a feature the image lacks.
+The chart installs the [MCP server chart](https://github.com/OmniTrustILM/mcp-server/blob/main/deploy/charts/mcp-server/README.md) as its dependency `mcpServer`, whose README describes all of its values. MCP needs ILM 2.21.0 or later and `global.hostName`. In `managed` mode the bundled Keycloak must run an image built with the features `token-exchange-delegation`, `parameterized-scopes` and, unless `global.mcp.cimd.enabled` is `false`, `cimd`; `start --optimized` does not add a feature the image lacks.
 
 The README's section [Umbrella mode](https://github.com/OmniTrustILM/mcp-server/blob/main/deploy/charts/mcp-server/README.md#umbrella-mode) describes both identity modes, [docs/keycloak](https://github.com/OmniTrustILM/mcp-server/tree/main/docs/keycloak) the Keycloak objects and clients, and [Shared HTTP authentication](https://github.com/OmniTrustILM/mcp-server/blob/main/docs/shared-http-authentication.md) what an external provider must offer. [MCP on an existing installation](./upgrading.md#mcp-on-an-existing-installation) describes the operations on an installation that runs already.
 

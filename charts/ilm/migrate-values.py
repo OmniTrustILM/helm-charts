@@ -20,6 +20,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.composer import ComposerError
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from ruamel.yaml.nodes import MappingNode, SequenceNode
+from ruamel.yaml.scalarstring import PlainScalarString
 
 KEYS_FILE = Path(__file__).resolve().parent / 'moved-keys.yaml'
 MERGE_TAG = 'tag:yaml.org,2002:merge'
@@ -222,7 +223,6 @@ class ValuesFile:
             if node is None or (isinstance(node, CommentedMap) and (node.fa.flow_style() or not node)):
                 set_block_style(node)
                 self.replace(path[:depth], node)
-                return
 
     def replace(self, path, value):
         """Write another value at the path; without a value or with an empty map only the key is written."""
@@ -236,6 +236,11 @@ class ValuesFile:
         width = column(self.lines[key_line])
         lines = dump({path[-1]: value}) if value else [f'{path[-1]}:\n']
         self._edit(key_line, end, indent(lines, width))
+
+    def overwrite(self, path, value):
+        """Give an entry of the file another value."""
+        self._open(path)
+        self.replace(path, value)
 
     def _outermost(self, path):
         """The path of the highest map that holds nothing but the entry, or of the entry itself."""
@@ -261,8 +266,8 @@ class ValuesFile:
         """The line where the top-level entry of the path starts."""
         return self._span(path[:1])[0]
 
-    def insert(self, path, entry, root_line):
-        """Add an entry at the end of its map. A new top-level map starts at root_line."""
+    def insert(self, path, entry, neighbor):
+        """Add an entry at the end of its map. A new top-level map starts above the top-level entry of the neighbor."""
         self._open(path)
         depth = len(path) - 1
         while depth and self.get(path[:depth]) is MISSING:
@@ -272,6 +277,7 @@ class ValuesFile:
             entry = [f'{key}:\n'] + indent(entry, INDENT)
         entry = indent(entry, self._child_column(path[:depth]))
         if not depth:
+            root_line = self.root_line(neighbor)
             self._edit(root_line, root_line, entry + gap)
             return
         start, end = self._span(path[:depth])
@@ -292,6 +298,11 @@ class ValuesFile:
         if not isinstance(node, CommentedMap):
             raise ConversionError(f'{".".join(path)} is not a map')
         return column(self.lines[self._key_line((*path, next(iter(node))))])
+
+
+def is_off(value):
+    """Whether the value is a word without quotes that Helm reads as false, as YAML 1.1 does, and this parser as text."""
+    return type(value) in (str, PlainScalarString) and value in ('n', 'N', 'no', 'No', 'NO', 'off', 'Off', 'OFF')
 
 
 def rename(entry, key):
@@ -318,8 +329,9 @@ class Converter:
             self._copy_key(pair['value'], pair['copy'])
         for default in keys['former_defaults']:
             switch = self.file.get(split_path(default['when']))
-            if switch is not MISSING and switch:
-                self._set_default(split_path(default['key']), default['value'])
+            if switch is not MISSING and switch and not is_off(switch):
+                self._set_default(split_path(default['key']), default['value'], split_path(default['when']),
+                                  over_empty='old' in default)
         self._check_result(keys)
 
     def _check_removals_after_moves(self, keys):
@@ -358,7 +370,7 @@ class Converter:
         entry = self.file.read(old)
         if old[-1] != new[-1]:
             entry = rename(entry, new[-1])
-        self.file.insert(new, entry, self.file.root_line(old))
+        self.file.insert(new, entry, old)
         self.file.remove(old)
         if self.file.get(new) != value:
             raise ConversionError(f'{".".join(old)} would change its value at {".".join(new)}; move it by hand')
@@ -372,18 +384,22 @@ class Converter:
         value = self.file.get(split_path(source))
         if value is not MISSING and self.file.get(split_path(copy)) is MISSING:
             path = split_path(copy)
-            self.file.insert(path, dump({path[-1]: value}), self.file.root_line(split_path(source)))
+            self.file.insert(path, dump({path[-1]: value}), split_path(source))
             self.changes.append(f'{source} copied to {copy}, both have to be set')
 
-    def _set_default(self, path, default):
-        """Write a former default where the file has no value. Null took the default away, so it stays."""
+    def _set_default(self, path, default, switch, over_empty=False):
+        """Write a former default where the file has no value. Null took the default away, so it stays, unless the
+        default was at another key: then it applied to an empty value too."""
         present = self.file.get(path)
-        if present is MISSING:
-            self.file.insert(path, dump({path[-1]: default}), self.file.root_line(path))
+        if present is MISSING or (over_empty and present in ('', None)):
+            if present is MISSING:
+                self.file.insert(path, dump({path[-1]: default}), switch)
+            else:
+                self.file.overwrite(path, default)
             self.changes.append(f'{".".join(path)} set to its former default')
         elif isinstance(present, dict) and isinstance(default, dict):
             for key, value in default.items():
-                self._set_default((*path, key), value)
+                self._set_default((*path, key), value, switch)
 
 
 def template_warnings(node, path=''):

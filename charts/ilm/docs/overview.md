@@ -38,7 +38,7 @@ Copy the default `values.yaml` from the ILM Helm chart and modify the values acc
 ```bash
 helm show values oci://hub.omnitrustregistry.com/ilm-helm/ilm > ilm-values.yaml
 ```
-The defaults of Core are in its own chart, and you set its values under the key `core`. To see them, run:
+The section `core` in this file holds only the name of Core. You set all values of Core there, and their defaults are in Core's own chart. To see them, run:
 ```bash
 helm show values oci://hub.omnitrustregistry.com/ilm-helm/core
 ```

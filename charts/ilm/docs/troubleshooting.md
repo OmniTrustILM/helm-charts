@@ -49,7 +49,7 @@ UPGRADE FAILED: cannot patch "<deployment-name>" with kind Deployment: Deploymen
 
 The rendered selector value (`app.kubernetes.io/name`) has changed compared to the live Deployment. `spec.selector` is immutable in Kubernetes (see [Kubernetes Deployment - Selectors](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#selector)), so Helm cannot patch it in place.
 
-The most common triggers are a chart rename, or a change to the chart's `nameOverride` default. The umbrella chart pins `nameOverride` to a stable identifier in its default values, and each sub-chart pins its own — so this error is not expected as long as those defaults are not modified or overridden at install time (for example via `--set nameOverride=...`).
+The most common triggers are a chart rename, or a change to the chart's `nameOverride` default. The umbrella chart pins `core.nameOverride` and the `nameOverride` of every other component to stable identifiers in its default values — so this error is not expected as long as those defaults are not modified or overridden at install time (for example via `--set core.nameOverride=...`).
 
 Resolution is to delete the affected Deployment and re-run the upgrade — Helm will recreate it:
 
@@ -78,6 +78,6 @@ kubectl delete ingress <old-ingress-name> --namespace <your-ilm-namespace>
 helm upgrade ...
 ```
 
-The umbrella chart pins `nameOverride` to a stable identifier in its default values, which keeps the Ingress resource name stable across chart renames — so this error is not expected as long as `nameOverride` is not modified or overridden at install time.
+The umbrella chart pins `core.nameOverride` to a stable identifier in its default values, which keeps the Ingress resource name stable across chart renames — so this error is not expected as long as `core.nameOverride` is not modified or overridden at install time.
 
 If you applied the rendered manifest out of band (e.g., `helm template ... | kubectl apply -f -`) instead of running `helm upgrade`, the same applies: delete the old Ingress with `kubectl delete ingress <old-ingress-name>` before re-applying the manifest.

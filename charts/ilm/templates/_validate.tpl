@@ -46,7 +46,7 @@ defaults of that subchart.
 {{- $lines := list -}}
 {{- range (.Files.Get "moved-keys.yaml" | fromYaml).paired -}}
 {{- $path := splitList "." .value -}}
-{{- if or (eq (len $path) 1) (hasKey $.Subcharts (first $path)) -}}
+{{- if hasKey $.Subcharts (first $path) -}}
 {{- $value := (include "ilm.validate.lookup" (list $.Values .value) | fromJson).value | toJson -}}
 {{- $copy := (include "ilm.validate.lookup" (list $.Values .copy) | fromJson).value | toJson -}}
 {{- if ne $value $copy -}}
@@ -60,7 +60,7 @@ defaults of that subchart.
 {{- end -}}
 
 {{/*
-Fail when the Ingress is on without the gateway that it points to, and when the values lack its class or, for nginx, one of the annotations that were defaults. An
+Fail when the Ingress is on without the gateway that it points to, and when the values lack its class, a host name or, for nginx, one of the annotations that were defaults. An
 empty annotation is a decision to leave it out.
 */}}
 {{- define "ilm.validate.ingress" -}}
@@ -77,6 +77,9 @@ empty annotation is a decision to leave it out.
 {{- $help := printf "To add the former defaults to the values file, convert it with %s, see %s" $keys.converter $keys.note -}}
 {{- if not .Values.ingress.class -}}
 {{- fail (printf "\n\ningress.enabled (true) requires ingress.class, the name of the IngressClass of your Ingress controller. The former default was %s.\n\n%s\n" $class $help) -}}
+{{- end -}}
+{{- if not .Values.global.hostName -}}
+{{- fail "ingress.enabled (true) requires a host name: set global.hostName" -}}
 {{- end -}}
 {{- if eq (toString .Values.ingress.class) $class -}}
 {{- $lines := list -}}
@@ -100,7 +103,7 @@ Fail when the HTTPRoute is on without a Gateway, which would route nothing, or w
 {{- if not (or (kindIs "bool" $gatewayApi.enabled) (kindIs "invalid" $gatewayApi.enabled)) -}}
 {{- fail (printf "gatewayApi.enabled must be true or false without quotes, not %s: a template takes every text as true" (toJson $gatewayApi.enabled)) -}}
 {{- end -}}
-{{- if and $gatewayApi.enabled (not (or $gatewayApi.hostnames .Values.global.hostName .Values.hostName)) -}}
+{{- if and $gatewayApi.enabled (not (or $gatewayApi.hostnames .Values.global.hostName)) -}}
 {{- fail "gatewayApi.enabled (true) requires a host name: set global.hostName or gatewayApi.hostnames" -}}
 {{- end -}}
 {{- if and $gatewayApi.enabled (not $gatewayApi.parentRefs) -}}
@@ -145,7 +148,7 @@ The checks that need the values of more than one chart.
 {{- end -}}
 {{- end -}}
 {{- if and .Values.global.keycloak.enabled (not .Values.global.hostName) -}}
-{{- fail "global.keycloak.enabled (true) requires global.hostName: Keycloak and Core do not read the top-level hostName" -}}
+{{- fail "global.keycloak.enabled (true) requires a host name: set global.hostName" -}}
 {{- end -}}
 {{- if (.Values.ejbcaNgConnector).enabled -}}
 {{- fail "ejbcaNgConnector.enabled is true, but this chart no longer contains the EJBCA NG connector. Upgrading would remove the running connector. Follow https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#ejbca-ng-connector-removed, then set ejbcaNgConnector.enabled to false" -}}

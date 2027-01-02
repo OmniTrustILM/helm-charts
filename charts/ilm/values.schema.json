@@ -108,11 +108,9 @@
         }
       }
     },
-    "fullnameOverride": {},
     "gatewayApi": {},
     "global": {},
     "hashicorpVaultConnector": {},
-    "hostName": {},
     "ingress": {},
     "keycloakInternal": {
       "properties": {
@@ -152,7 +150,6 @@
         }
       }
     },
-    "nameOverride": {},
     "networkDiscoveryProvider": {},
     "nodeSelector": {},
     "otpkiConnector": {},
@@ -301,6 +298,12 @@
     "registerAdmin": {
       "const": "moved to core.registerAdmin, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values"
     },
+    "nameOverride": {
+      "const": "moved to core.nameOverride, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values"
+    },
+    "fullnameOverride": {
+      "const": "moved to core.fullnameOverride, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values"
+    },
     "auth": {
       "properties": {
         "header": {
@@ -311,6 +314,9 @@
           }
         }
       }
+    },
+    "hostName": {
+      "const": "moved to global.hostName, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values"
     },
     "httpProxy": {
       "const": "removed, no template read it; the proxy is set with global.httpProxy, see https://github.com/OmniTrustILM/helm-charts/blob/main/charts/ilm/docs/upgrading.md#changed-values"

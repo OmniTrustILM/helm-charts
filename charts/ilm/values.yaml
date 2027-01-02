@@ -181,10 +181,9 @@ global:
     # list of secrets to be added as environment variables
     secrets: []
 
-# core.nameOverride and core.fullnameOverride must have the same values
-nameOverride: platform-core
-fullnameOverride: ""
-
+#
+# the platform's own objects
+#
 kubectl:
   image:
     # default registry name
@@ -215,8 +214,6 @@ affinity: {}
 
 certManager:
   version: ""
-
-hostName: "ilm.local"
 
 letsEncrypt:
   # email: notifications@sample.com
@@ -258,7 +255,7 @@ gatewayApi:
   #  - name: my-gateway
   #    namespace: gateways
   #    sectionName: https
-  # empty: global.hostName, or hostName when that is empty
+  # empty: global.hostName
   hostnames: []
   timeouts:
     # limit for a whole request, for example 60s; empty: the one of your Gateway
@@ -267,6 +264,11 @@ gatewayApi:
 #
 # dependencies management
 #
+core:
+  # the defaults of Core are in its own chart: run `helm show values oci://hub.omnitrustregistry.com/ilm-helm/core`, or
+  # see "Core parameters" in docs/configurable-parameters.md
+  nameOverride: platform-core
+
 apiGateway:
   nameOverride: api-gateway
   # the enabled flag is defined as global.apiGateway.enabled
@@ -373,6 +375,10 @@ webhookNotificationProvider:
 #
 # supportive optional components
 #
+pgBouncer:
+  nameOverride: pg-bouncer
+  # the enabled flag is defined as global.database.pgBouncer.enabled
+
 keycloakInternal:
   nameOverride: keycloak-internal
   # the enabled flag is defined as global.keycloak.enabled

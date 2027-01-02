@@ -1,5 +1,5 @@
 {{- if .Values.ingress.enabled -}}
-{{- $hostName := pluck "hostName" .Values.global .Values | compact | first }}
+{{- $hostName := .Values.global.hostName }}
 {{- $fullName := include "ilm.fullname" . -}}
 {{- $svcPort := .Values.apiGateway.service.consumer.port -}}
 {{- if and .Values.ingress.class (not (semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion)) }}

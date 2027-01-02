@@ -443,6 +443,10 @@ class RulesTest(ConverterTest):
         text = 'global:\n  hostName: a\ningress:\n  enabled: true\n  class:\n  annotations:\n'
         self.assertEqual(text, convert(text))
 
+    def test_host_name_that_is_no_text_is_left_for_the_chart_to_refuse(self):
+        new = yaml.safe_load(convert('hostName: a\nglobal:\n  hostName: false\ningress:\n  enabled: true\n'))
+        self.assertEqual({'hostName': False}, new['global'])
+
     def test_ingress_is_on_with_a_text(self):
         for text in ('"no"', '&on "no"', 'nO', 'oFF'):
             with self.subTest(text=text):
@@ -450,7 +454,7 @@ class RulesTest(ConverterTest):
                 self.assertEqual({'hostName': 'ilm.local'}, new['global'])
 
     def test_empty_host_name_gets_its_former_default(self):
-        for empty in ('""', 'null', '', 'false', '0'):
+        for empty in ('""', 'null', ''):
             with self.subTest(empty=empty):
                 text = f'global:\n  replicaCount: 2\n  hostName: {empty}\ningress:\n  enabled: true\n'
                 new = yaml.safe_load(convert(text))

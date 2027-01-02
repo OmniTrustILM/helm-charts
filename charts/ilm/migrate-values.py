@@ -391,7 +391,7 @@ class Converter:
         """Write a former default where the file has no value. Null took the default away, so it stays, unless the
         default was at another key: then it applied to an empty value too."""
         present = self.file.get(path)
-        if present is MISSING or (over_empty and not present):
+        if present is MISSING or (over_empty and present in ('', None)):
             if present is MISSING:
                 self.file.insert(path, dump({path[-1]: default}), switch)
             else:

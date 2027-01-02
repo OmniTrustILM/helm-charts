@@ -443,9 +443,11 @@ class RulesTest(ConverterTest):
         text = 'global:\n  hostName: a\ningress:\n  enabled: true\n  class:\n  annotations:\n'
         self.assertEqual(text, convert(text))
 
-    def test_ingress_is_on_with_a_quoted_text(self):
-        new = yaml.safe_load(convert('ingress:\n  enabled: "no"\n'))
-        self.assertEqual({'hostName': 'ilm.local'}, new['global'])
+    def test_ingress_is_on_with_a_text(self):
+        for text in ('"no"', 'nO', 'oFF'):
+            with self.subTest(text=text):
+                new = yaml.safe_load(convert(f'ingress:\n  enabled: {text}\n'))
+                self.assertEqual({'hostName': 'ilm.local'}, new['global'])
 
     def test_empty_host_name_gets_its_former_default(self):
         for empty in ('""', 'null', ''):

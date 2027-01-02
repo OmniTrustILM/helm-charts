@@ -301,7 +301,7 @@ class ValuesFile:
 
 def is_off(value):
     """Whether the value is a word without quotes that Helm reads as false, as YAML 1.1 does, and this parser as text."""
-    return type(value) is str and value.lower() in ('n', 'no', 'off')
+    return type(value) is str and value in ('n', 'N', 'no', 'No', 'NO', 'off', 'Off', 'OFF')
 
 
 def rename(entry, key):

@@ -461,7 +461,7 @@ class RulesTest(ConverterTest):
 
     def test_ingress_that_is_not_on_is_not_changed(self):
         for text in ('ingress:\n  enabled: false\n', 'ingress:\n  enabled: ""\n', 'ingress:\n  enabled:\n',
-                     *(f'ingress:\n  enabled: {off}\n' for off in ('no', 'Off', 'N')),
+                     *(f'ingress:\n  enabled: {off}\n' for off in ('n', 'N', 'no', 'No', 'NO', 'off', 'Off', 'OFF')),
                       'ingress:\n  class: traefik\n', 'ingress:\n', 'registerConnectors: false\n'):
             with self.subTest(text=text):
                 self.assertEqual((0, '', ''), self.run_on(text, '--check'))

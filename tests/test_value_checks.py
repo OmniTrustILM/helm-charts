@@ -60,7 +60,7 @@ class OldKeysTest(ValueChecksTest):
 
     def test_old_keys_are_reported_before_any_other_error(self):
         # Each of the other settings stops the render of a subchart, of Core's chart or of a later check.
-        self.assert_refused({'image.tag': 'x', 'core.workloadType': 'x', 'nameOverride': 'x', 'global.hostName': '',
+        self.assert_refused({'image.tag': 'x', 'core.workloadType': 'x', 'global.hostName': '',
                              'schedulerService.existingSecret': 'scheduler-service-secret'}, 'image: moved to core.image')
 
     def test_checks_have_the_deepest_path_of_all_templates(self):
@@ -133,8 +133,8 @@ class PlatformChecksTest(ValueChecksTest):
         rendered({**settings, **other, 'global.provisioning.apiUrl': 'https://provisioning.example.invalid'})
 
     def test_keycloak_needs_the_global_host_name(self):
-        settings = {'global.keycloak.enabled': True, 'global.hostName': '', 'hostName': 'ilm.example.invalid'}
-        self.assert_refused(settings, 'global.keycloak.enabled (true)', 'global.hostName')
+        settings = {'global.keycloak.enabled': True, 'global.hostName': ''}
+        self.assert_refused(settings, 'global.keycloak.enabled (true) requires a host name: set global.hostName')
         rendered({**settings, 'global.keycloak.enabled': False})
 
     def test_provisioning_switch_must_not_be_null(self):

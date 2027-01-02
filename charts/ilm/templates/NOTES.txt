@@ -1,4 +1,4 @@
-{{- $hostName := pluck "hostName" .Values.global .Values | compact | first }}
+{{- $hostName := .Values.global.hostName }}
 {{- if not (hasKey .Subcharts "apiGateway") }}
 {{- if (.Values.gatewayApi).enabled }}
 1. The API gateway is off (global.apiGateway.enabled: false). The HTTPRoute {{ include "ilm.fullname" . }} sends the public paths from your Gateway to the services.

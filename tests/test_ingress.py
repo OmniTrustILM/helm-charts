@@ -48,6 +48,12 @@ class IngressTest(unittest.TestCase):
                                         'ingress.annotations': {**NGINX_ANNOTATIONS, left_out: value}})
                 self.assertEqual(NGINX_ANNOTATIONS.keys() - {left_out}, nginx_annotations(ingress))
 
+    def test_name_and_host_are_the_ones_of_the_platform(self):
+        ingress = self.ingress({'ingress.class': 'traefik', 'core.fullnameOverride': 'own-name'})
+        self.assertEqual('own-name', ingress['metadata']['name'])
+        self.assertEqual([['ilm.example.invalid']], [entry['hosts'] for entry in ingress['spec']['tls']])
+        self.assertEqual(['ilm.example.invalid'], [rule['host'] for rule in ingress['spec']['rules']])
+
     def test_ingress_is_off_by_default(self):
         self.assertEqual([], ingresses({}))
         self.assertEqual([], ingresses({'ingress.class': 'nginx'}))
@@ -59,6 +65,13 @@ class IngressChecksTest(ValueChecksTest):
             with self.subTest(value=value):
                 self.assert_refused({**EXTERNAL, 'ingress.class': value}, 'requires ingress.class',
                                     f'was {FORMER_DEFAULTS["ingress.class"]}', KEYS['converter'], KEYS['note'])
+
+    def test_host_name_is_required(self):
+        for value in ('', None):
+            with self.subTest(value=value):
+                self.assert_refused({**EXTERNAL, 'ingress.class': 'traefik', 'global.hostName': value,
+                                     'global.keycloak.enabled': False},
+                                    'ingress.enabled (true) requires a host name: set global.hostName')
 
     def test_nginx_needs_a_decision_on_each_former_annotation(self):
         lines = [f'    {key}: "{value}"\n' for key, value in NGINX_ANNOTATIONS.items()]

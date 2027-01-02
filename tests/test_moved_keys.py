@@ -86,7 +86,13 @@ class MovedKeysTest(unittest.TestCase):
         released = yaml.safe_load((commit_charts(BASELINE_COMMIT) / 'ilm' / 'values.yaml').read_text())
         for entry in self.keys['former_defaults']:
             with self.subTest(key=entry['key']):
-                self.assertEqual(value_at(released, entry['key'].split('.')), entry['value'])
+                self.assertEqual(value_at(released, entry.get('old', entry['key']).split('.')), entry['value'])
+
+    def test_former_default_of_a_moved_key_names_its_old_place(self):
+        moved = {entry['new']: entry['old'] for entry in self.keys['moved']}
+        self.assertEqual({entry['key']: moved[entry['key']] for entry in self.keys['former_defaults']
+                          if entry['key'] in moved},
+                         {entry['key']: entry['old'] for entry in self.keys['former_defaults'] if 'old' in entry})
 
     def test_global_defaults_of_core_are_the_ones_of_the_umbrella(self):
         """A global default that only Core's chart has reaches the other charts once the user sets a key beside it."""

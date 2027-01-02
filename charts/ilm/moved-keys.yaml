@@ -35,9 +35,12 @@ moved:
   - {old: messaging, new: core.messaging}
   - {old: trusted, new: core.trusted}
   - {old: registerAdmin, new: core.registerAdmin}
+  - {old: nameOverride, new: core.nameOverride}
+  - {old: fullnameOverride, new: core.fullnameOverride}
   # Values that more than one chart reads
   - {old: auth.header.certificate, new: global.auth.header.certificate}
   - {old: provisioningRabbitMq.enabled, new: global.provisioning.rabbitMq.enabled}
+  - {old: hostName, new: global.hostName}
 
 removed:
   - {old: httpProxy, reason: no template read it; the proxy is set with global.httpProxy}
@@ -81,8 +84,6 @@ removed:
 
 # Values that two charts hold and that must be equal: a subchart cannot read the values of another chart.
 paired:
-  - {value: nameOverride, copy: core.nameOverride}
-  - {value: fullnameOverride, copy: core.fullnameOverride}
   - {value: authService.service.port, copy: core.platform.authService.port}
   - {value: authOpaPolicies.service.port, copy: core.platform.authOpaPolicies.port}
   - {value: schedulerService.service.port, copy: core.platform.schedulerService.port}
@@ -91,8 +92,9 @@ paired:
   - {value: provisioningRabbitMq.bootstrap.security.enabled, copy: core.platform.provisioningRabbitMq.securityEnabled}
 
 # Defaults that the chart no longer sets. They applied while the key under `when` was true. A map holds one default for
-# each of its keys.
+# each of its keys. `old` is the key that held the default, when the key moved.
 former_defaults:
+  - {key: global.hostName, old: hostName, value: ilm.local, when: ingress.enabled}
   - {key: ingress.class, value: nginx, when: ingress.enabled}
   - key: ingress.annotations
     when: ingress.enabled

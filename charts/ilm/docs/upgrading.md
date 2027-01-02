@@ -76,6 +76,8 @@ Core is now a chart of its own, `core`, which the ILM chart installs as a depend
 | `serviceAccount`, `podLabels`, `podAnnotations`, `podSecurityContext` | The same key under `core` |
 | `auth.header.certificate` | `global.auth.header.certificate` |
 | `provisioningRabbitMq.enabled` | `global.provisioning.rabbitMq.enabled` |
+| `nameOverride`, `fullnameOverride` | The same key under `core` |
+| `hostName` | `global.hostName`, see [Host name](#host-name) |
 | `httpProxy`, `httpsProxy`, `noProxy` | Removed, they had no effect. Set the proxy with `global.httpProxy`, `global.httpsProxy` and `global.noProxy`, as before |
 | `core.autoscaling.minReplicas`, `core.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
 | `apiGateway.autoscaling.minReplicas`, `apiGateway.autoscaling.maxReplicas`, `apiGateway.autoscaling.targetCPUUtilizationPercentage` | Removed, they had no effect, see [Autoscaling](#autoscaling) |
@@ -93,8 +95,6 @@ Core is now a chart of its own, `core`, which the ILM chart installs as a depend
 | `utilsService` | Removed, see [Utils Service is removed](#utils-service-is-removed) |
 | `ilm-lib` | Removed, the library chart is `chart-lib` now |
 | `ingress.class`, `ingress.annotations` | Stay, but have no default any more, see [Ingress](#ingress) |
-| `nameOverride` | Stays. Set `core.nameOverride` to the same value |
-| `fullnameOverride` | Stays. Set `core.fullnameOverride` to the same value |
 | `authService.service.port` | Stays. Set `core.platform.authService.port` to the same value |
 | `authOpaPolicies.service.port` | Stays. Set `core.platform.authOpaPolicies.port` to the same value |
 | `schedulerService.service.port` | Stays. Set `core.platform.schedulerService.port` to the same value |
@@ -107,8 +107,16 @@ The keys that have to be set in two places need it only if you change their defa
 The chart also refuses these settings now:
 
 - **Unknown keys at the top level**, such as a misspelled key or the key of a chart that ILM does not contain. If you keep YAML anchors in a top-level key of their own, start its name with `x-`, for example `x-images`.
-- **`global.keycloak.enabled: true` with an empty `global.hostName`.** Keycloak and Core do not read the top-level `hostName`.
+- **`global.keycloak.enabled: true` with an empty `global.hostName`.**
 - **`null` for `global.provisioning.rabbitMq.enabled` or a block around it.** Helm then installs the bundled provisioning service. Set it to `true` or `false`.
+
+#### Host name
+
+`global.hostName` is the only host name of the chart. The top-level `hostName` is gone, and so is its default `ilm.local`.
+
+- With `ingress.enabled: true`, `global.hostName` is required. The converter writes `ilm.local` there when your file has no host name.
+- If your file has both keys, `global.hostName` stays, as it was used before.
+- **MCP server.** If you set `mcpServer.hostName`, but not `global.hostName`, the MCP server gets the former top-level value after the conversion, or `ilm.local` if the Ingress is on and you had set none, because its chart reads `global.hostName` first. To keep its address, set `mcpServer.security.resource` to it, for example `https://mcp.example.com/mcp`. This applies only to `global.mcp.identity.mode: external`, because the mode `managed` needed `global.hostName` before, too.
 
 #### Autoscaling
 
@@ -156,7 +164,7 @@ Check these points before the upgrade:
 - **ingress-nginx with another class name**, for example `nginx-internal`, needs the six annotations too, but the chart cannot see that. Convert the file, or add them by hand.
 - **Another controller** needs the six annotations only if it reads the settings of ingress-nginx, as the ingress-nginx provider of Traefik does. Otherwise you can remove them.
 - **Remove `kubernetes.io/ingress.class` from `ingress.annotations`** if you set it there, and set `ingress.class` to its value. Kubernetes refuses a new Ingress in which the two differ.
-- **Several values files.** The converter adds the defaults to each file that has `ingress.enabled: true`. If another file sets the class or an annotation, remove the added ones that would win over it.
+- **Several values files.** The converter adds the defaults to each file that has `ingress.enabled: true`. If another file sets the class, an annotation or the [host name](#host-name), remove the added ones that would win over it.
 
 The Ingress object stays, only its class moves. After the upgrade, check the class and the address:
 
@@ -227,7 +235,7 @@ Convert every file that you pass with `-f`. The converter keeps the order of the
 
 If you pass several files, also check them together, because a key can move to a place that another file already sets, and then the last file wins. For example, the base file sets `global.auth.header.certificate` and the overlay sets `auth.header.certificate`: before, the `global` value of the base file won, and after the conversion the value of the overlay wins.
 
-To list what the converter would change without converting the file, use `--check`. The exit code is 1 when it would change anything. That includes a missing [default of the Ingress](#ingress) and a value that is [set in two places](configurable-parameters.md#values-set-in-two-places) and has no copy yet, also when the value is the default:
+To list what the converter would change without converting the file, use `--check`. The exit code is 1 when it would change anything. That includes a missing [default of the Ingress](#ingress), a missing [host name](#host-name) and a value that is [set in two places](configurable-parameters.md#values-set-in-two-places) and has no copy yet, also when the value is the default:
 
 ```bash
 python3 ilm/migrate-values.py --check old.yaml
@@ -288,7 +296,7 @@ The move of Core changes only the labels `helm.sh/chart` and `app.kubernetes.io/
 
 Core's chart renders template text in the values under `core`, and in `global` values such as `global.additionalEnv` for Core's pod. Such a template now sees only the values of Core's chart and `global`:
 
-- `{{ .Values.hostName }}` is empty. Use `{{ .Values.global.hostName }}`, or write the value out.
+- The former top-level `hostName` is not there. Use `{{ .Values.global.hostName }}`, or write the value out.
 - A reference to a value of another chart, such as `{{ .Values.authService.service.port }}`, stops the upgrade with an error. Write the value out.
 - A reference to a value of Core, such as `{{ .Values.image.tag }}`, stays as it is.
 

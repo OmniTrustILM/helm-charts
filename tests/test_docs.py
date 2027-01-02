@@ -69,6 +69,10 @@ class UpgradingNoteTest(unittest.TestCase):
     def test_note_has_every_former_default(self):
         values = {}
         for entry in KEYS['former_defaults']:
+            if 'old' in entry:
+                # The key moved, so its row names the new place, and the text names the default.
+                self.assertIn(f'`{entry["value"]}`', self.text)
+                continue
             with self.subTest(key=entry['key']):
                 self.assertIn('no default any more', self.rows.get(entry['key'], ''))
             block, key = entry['key'].split('.')

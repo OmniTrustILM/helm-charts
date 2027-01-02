@@ -1,5 +1,5 @@
 {{- if (.Values.gatewayApi).enabled }}
-{{- $hostName := pluck "hostName" .Values.global .Values | compact | first }}
+{{- $hostName := .Values.global.hostName }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

@@ -1,6 +1,7 @@
 """The converter for values files from before Core had its own chart."""
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import json
 from pathlib import Path
 import tempfile
 import textwrap
@@ -74,6 +75,7 @@ class ValuesFilesTest(ConverterTest):
         for moved in ('image', 'additionalEnv'):
             del old[moved]
         del old['provisioningRabbitMq']['enabled']
+        old['global']['hostName'] = 'ilm.local'
         old['ingress'].update({'class': 'nginx', 'annotations': FORMER_ANNOTATIONS})
         self.assertEqual(old, new)
 
@@ -104,7 +106,7 @@ class LayoutTest(ConverterTest):
                 tag: y
 
             # The way out
-            hostName: ilm.example.com
+            registerConnectors: false
             # end
             ''', '''\
             # Values of the test platform
@@ -134,7 +136,7 @@ class LayoutTest(ConverterTest):
                 tag: y
 
             # The way out
-            hostName: ilm.example.com
+            registerConnectors: false
             # end
             ''')
 
@@ -268,7 +270,7 @@ class LayoutTest(ConverterTest):
             ''')
 
     def test_unchanged_file_comes_out_byte_for_byte(self):
-        for text in ('', '# nothing\n', 'core:\r\n    image: { tag:  x }\r\n', 'hostName: no-line-end'):
+        for text in ('', '# nothing\n', 'core:\r\n    image: { tag:  x }\r\n', 'registerConnectors: false'):
             with self.subTest(text=text):
                 self.assertEqual((0, text), self.run_on(text)[:2])
 
@@ -328,11 +330,27 @@ class RulesTest(ConverterTest):
         converter = migrate_values.Converter('# in pixels\nsize: 3\n', keys)
         self.assertEqual('core:\n  # in pixels\n  width: 3\n', ''.join(converter.file.lines))
 
-    def test_empty_name_is_copied(self):
+    def test_empty_name_moves(self):
         for empty, name in (('""', ''), ('', None), ('null', None)):
             with self.subTest(empty=empty):
-                self.assertEqual({'nameOverride': name, 'core': {'nameOverride': name}},
+                self.assertEqual({'core': {'nameOverride': name}},
                                  yaml.safe_load(convert(f'nameOverride: {empty}\n')))
+
+    def test_global_host_name_wins(self):
+        old = 'hostName: a\nglobal:\n  hostName: b\n'
+        self.assert_converted(old, 'global:\n  hostName: b\n')
+        code, output, _ = self.run_on(old, '--check')
+        self.assertEqual((1, 'hostName moved to global.hostName\n'
+                             'hostName dropped, global.hostName is set already\n'), (code, output))
+
+    def test_host_name_with_an_anchor(self):
+        for old, new in (
+                ('x-host: &host a\nhostName: *host\n', 'x-host: &host a\nglobal:\n  hostName: *host\n'),
+                ('hostName: &host a\nmcpServer:\n  hostName: *host\n',
+                 'global:\n  hostName: &host a\nmcpServer:\n  hostName: *host\n')):
+            with self.subTest(old=old):
+                self.assert_converted(old, new)
+                self.assertEqual((1, 'hostName moved to global.hostName\n', ''), self.run_on(old, '--check'))
 
     def test_paired_values_are_copied(self):
         for pair in KEYS['paired']:
@@ -345,7 +363,7 @@ class RulesTest(ConverterTest):
                     self.assertEqual('other', migrate_values.ValuesFile(yaml.safe_dump(new)).get(path.split('.')))
 
     def test_existing_copy_is_kept(self):
-        text = 'nameOverride: a\ncore:\n  nameOverride: b\n'
+        text = 'authService:\n  service:\n    port: 1\ncore:\n  platform:\n    authService:\n      port: 2\n'
         self.assertEqual(text, convert(text))
 
     def test_every_removed_key_is_dropped_with_a_message(self):
@@ -354,8 +372,8 @@ class RulesTest(ConverterTest):
                 values = {'enabled': True}
                 for key in reversed(entry['old'].split('.')):
                     values = {key: values}
-                code, output, messages = self.run_on(yaml.safe_dump(values) + 'hostName: a\n')
-                self.assertEqual((0, 'hostName: a\n'), (code, output))
+                code, output, messages = self.run_on(yaml.safe_dump(values) + 'registerConnectors: false\n')
+                self.assertEqual((0, 'registerConnectors: false\n'), (code, output))
                 self.assertIn(f'{entry["old"]} dropped: {entry["reason"]}', messages)
         self.assertIn('utilsService', [entry['old'] for entry in KEYS['removed']])
 
@@ -367,10 +385,10 @@ class RulesTest(ConverterTest):
         self.assertIn('core.autoscaling.minReplicas dropped: ', messages)
 
     def test_map_with_nothing_but_unread_keys_goes_away(self):
-        self.assert_converted('autoscaling:\n  minReplicas: 2\nhostName: a\n', 'hostName: a\n')
+        self.assert_converted('autoscaling:\n  minReplicas: 2\nregisterConnectors: false\n', 'registerConnectors: false\n')
 
     def test_dependency_tags_are_dropped(self):
-        self.assert_converted('tags:\n  opa: false\nhostName: a\n', 'hostName: a\n')
+        self.assert_converted('tags:\n  opa: false\nregisterConnectors: false\n', 'registerConnectors: false\n')
 
     def test_placement_of_the_jobs_is_kept(self):
         text = 'nodeSelector:\n  disktype: ssd\ntolerations: []\naffinity: {}\n'
@@ -381,8 +399,10 @@ class RulesTest(ConverterTest):
             ingress:
               enabled: true
 
-            hostName: a
+            registerConnectors: false
             ''', '''\
+            global:
+              hostName: ilm.local
             ingress:
               enabled: true
               class: nginx
@@ -394,8 +414,21 @@ class RulesTest(ConverterTest):
                 nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: 'true'
                 nginx.ingress.kubernetes.io/proxy-buffer-size: 256k
 
-            hostName: a
+            registerConnectors: false
             ''')
+
+    def test_host_name_gets_its_former_default_in_every_style(self):
+        ingress = {'enabled': True, 'class': 'nginx', 'annotations': FORMER_ANNOTATIONS}
+        for text in ('# The platform\n---\n# The way in\ningress: %s\n',
+                     '{\n  "registerConnectors": false,\n  "ingress": %s\n}\n', '{"global": {}, "ingress": %s}\n',
+                     'global:\ningress: %s\n', 'global: {}\ningress: %s\n', 'ingress: %s\nglobal:\n  replicaCount: 2\n'):
+            with self.subTest(text=text):
+                old = text % json.dumps(ingress)
+                code, output, messages = self.run_on(old, '--check')
+                self.assertEqual((1, 'global.hostName set to its former default\n', ''), (code, output, messages))
+                expected = yaml.safe_load(old)
+                expected['global'] = {**(expected.get('global') or {}), 'hostName': 'ilm.local'}
+                self.assertEqual(expected, yaml.safe_load(convert(old)))
 
     def test_ingress_keeps_its_own_class_and_annotations(self):
         depth = 'nginx.ingress.kubernetes.io/auth-tls-verify-depth'
@@ -407,12 +440,27 @@ class RulesTest(ConverterTest):
                                   'annotations': {**FORMER_ANNOTATIONS, **own}}, new['ingress'])
 
     def test_null_took_the_defaults_away_and_is_kept(self):
-        text = 'ingress:\n  enabled: true\n  class:\n  annotations:\n'
+        text = 'global:\n  hostName: a\ningress:\n  enabled: true\n  class:\n  annotations:\n'
         self.assertEqual(text, convert(text))
+
+    def test_ingress_is_on_with_a_quoted_text(self):
+        new = yaml.safe_load(convert('ingress:\n  enabled: "no"\n'))
+        self.assertEqual({'hostName': 'ilm.local'}, new['global'])
+
+    def test_empty_host_name_gets_its_former_default(self):
+        for empty in ('""', 'null', ''):
+            with self.subTest(empty=empty):
+                text = f'global:\n  replicaCount: 2\n  hostName: {empty}\ningress:\n  enabled: true\n'
+                new = yaml.safe_load(convert(text))
+                self.assertEqual({'replicaCount': 2, 'hostName': 'ilm.local'}, new['global'])
+        ingress = f'ingress: {json.dumps({"enabled": True, "class": "nginx", "annotations": FORMER_ANNOTATIONS})}\n'
+        self.assert_converted('# The platform\nglobal:\n  # The address\n  hostName: ""\n\nimage: {}\n' + ingress,
+                              '# The platform\nglobal:\n  # The address\n  hostName: ilm.local\n\ncore:\n  image: {}\n' + ingress)
 
     def test_ingress_that_is_not_on_is_not_changed(self):
         for text in ('ingress:\n  enabled: false\n', 'ingress:\n  enabled: ""\n', 'ingress:\n  enabled:\n',
-                      'ingress:\n  class: traefik\n', 'ingress:\n', 'hostName: a\n'):
+                     *(f'ingress:\n  enabled: {off}\n' for off in ('no', 'Off', 'N')),
+                      'ingress:\n  class: traefik\n', 'ingress:\n', 'registerConnectors: false\n'):
             with self.subTest(text=text):
                 self.assertEqual((0, '', ''), self.run_on(text, '--check'))
                 self.assertEqual(text, convert(text))
@@ -484,9 +532,10 @@ class CommandLineTest(ConverterTest):
     def test_check_lists_the_former_defaults_that_the_file_needs(self):
         code, output, _ = self.run_on('ingress:\n  enabled: true\n', '--check')
         self.assertEqual(1, code)
-        self.assertEqual(['ingress.class set to its former default',
+        self.assertEqual(['global.hostName set to its former default', 'ingress.class set to its former default',
                           'ingress.annotations set to its former default'], output.splitlines())
-        code, output, _ = self.run_on('ingress: {enabled: true, class: nginx, annotations: {a: b}}\n', '--check')
+        code, output, _ = self.run_on('global: {hostName: x}\ningress: {enabled: true, class: nginx, annotations: {a: b}}\n',
+                                      '--check')
         self.assertEqual(1, code)
         self.assertEqual([f'ingress.annotations.{key} set to its former default' for key in FORMER_ANNOTATIONS],
                          output.splitlines())
@@ -497,7 +546,9 @@ class CommandLineTest(ConverterTest):
             'auth.header.certificate': 'global.auth.header.certificate',
             'additionalEnv.variables[0].value': 'core.additionalEnv.variables[0].value',
             'auth': 'auth, but move auth.header.certificate to global.auth.header.certificate',
-            'nameOverride': 'nameOverride and core.nameOverride',
+            'nameOverride': 'core.nameOverride',
+            'hostName': 'global.hostName',
+            'authService.service.port': 'authService.service.port and core.platform.authService.port',
             'httpProxy': 'removed: no template read it; the proxy is set with global.httpProxy',
             'nodeSelector': 'nodeSelector',
             'autoscaling.maxReplicas': 'core.autoscaling.maxReplicas',
@@ -538,6 +589,7 @@ class CommandLineTest(ConverterTest):
             'auth:\n  header: &header\n    certificate: a\n    b: c\nother: [*header]\n':
                 f'auth.header ({shared.format(2)}',
             'image: &image\n  tag: x\ncore:\n  image:\n    digest: y\nother: *image\n': f'image ({shared.format(1)}',
+            'x-host: &host {hostName: a}\n<<: *host\n': 'hostName comes from a YAML anchor',
             'nameOverride: x\ncore: &core\n  image: {}\nother: *core\n': f'core ({shared.format(2)}',
             'image: {}\ncore: &empty\nother: *empty\n': f'core ({shared.format(2)}',
         }
@@ -586,14 +638,16 @@ class CommandLineTest(ConverterTest):
             'x-on: &on\n  enabled: true\nprovisioningRabbitMq:\n  <<: *on\n': 'comes from a YAML anchor',
             'x-on: &on\n  enabled: true\nprovisioningRabbitMq: *on\n': 'comes from a YAML anchor',
             'image: {}\nx-log: &log {level: INFO}\nlogging: *log\n': 'define the anchor at the top',
+            'global: {}\nx-host: &host a\nhostName: *host\n': 'define the anchor at the top',
             'core:\n  a: 1\n\n\nimage: {}\nadditionalEnv:\n  variables: |+\n    abc\n\nx-last: 1\n':
                 'additionalEnv would change its value at core.additionalEnv',
         }
         for text, message in cases.items():
-            with self.subTest(text=text):
-                code, output, messages = self.run_on(text)
-                self.assertEqual((2, ''), (code, output))
-                self.assertIn(message, messages)
+            for options in ((), ('--check',)):
+                with self.subTest(text=text, options=options):
+                    code, output, messages = self.run_on(text, *options)
+                    self.assertEqual((2, ''), (code, output))
+                    self.assertIn(message, messages)
 
 
 if __name__ == '__main__':

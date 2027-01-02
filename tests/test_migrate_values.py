@@ -444,13 +444,13 @@ class RulesTest(ConverterTest):
         self.assertEqual(text, convert(text))
 
     def test_ingress_is_on_with_a_text(self):
-        for text in ('"no"', 'nO', 'oFF'):
+        for text in ('"no"', '&on "no"', 'nO', 'oFF'):
             with self.subTest(text=text):
                 new = yaml.safe_load(convert(f'ingress:\n  enabled: {text}\n'))
                 self.assertEqual({'hostName': 'ilm.local'}, new['global'])
 
     def test_empty_host_name_gets_its_former_default(self):
-        for empty in ('""', 'null', ''):
+        for empty in ('""', 'null', '', 'false', '0'):
             with self.subTest(empty=empty):
                 text = f'global:\n  replicaCount: 2\n  hostName: {empty}\ningress:\n  enabled: true\n'
                 new = yaml.safe_load(convert(text))
@@ -462,6 +462,7 @@ class RulesTest(ConverterTest):
     def test_ingress_that_is_not_on_is_not_changed(self):
         for text in ('ingress:\n  enabled: false\n', 'ingress:\n  enabled: ""\n', 'ingress:\n  enabled:\n',
                      *(f'ingress:\n  enabled: {off}\n' for off in ('n', 'N', 'no', 'No', 'NO', 'off', 'Off', 'OFF')),
+                     'x-off: &off no\ningress:\n  enabled: *off\n', 'ingress:\n  enabled: &off no\n',
                       'ingress:\n  class: traefik\n', 'ingress:\n', 'registerConnectors: false\n'):
             with self.subTest(text=text):
                 self.assertEqual((0, '', ''), self.run_on(text, '--check'))

@@ -20,6 +20,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.composer import ComposerError
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from ruamel.yaml.nodes import MappingNode, SequenceNode
+from ruamel.yaml.scalarstring import PlainScalarString
 
 KEYS_FILE = Path(__file__).resolve().parent / 'moved-keys.yaml'
 MERGE_TAG = 'tag:yaml.org,2002:merge'
@@ -301,7 +302,7 @@ class ValuesFile:
 
 def is_off(value):
     """Whether the value is a word without quotes that Helm reads as false, as YAML 1.1 does, and this parser as text."""
-    return type(value) is str and value in ('n', 'N', 'no', 'No', 'NO', 'off', 'Off', 'OFF')
+    return type(value) in (str, PlainScalarString) and value in ('n', 'N', 'no', 'No', 'NO', 'off', 'Off', 'OFF')
 
 
 def rename(entry, key):
@@ -390,7 +391,7 @@ class Converter:
         """Write a former default where the file has no value. Null took the default away, so it stays, unless the
         default was at another key: then it applied to an empty value too."""
         present = self.file.get(path)
-        if present is MISSING or (over_empty and present in ('', None)):
+        if present is MISSING or (over_empty and not present):
             if present is MISSING:
                 self.file.insert(path, dump({path[-1]: default}), switch)
             else:
